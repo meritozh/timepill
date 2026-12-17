@@ -1,0 +1,246 @@
+# Built-in catalog: terminals (see src/catalog.rs for the schema)
+#
+# Only real configuration files are listed (allowlists). Session/state files
+# (last session, cwd, window layouts, AI jobs, update caches…) are never
+# included. `app` is the process name used to warn when the terminal is
+# running during a restore (some terminals rewrite their prefs on quit).
+
+[[item]]
+id = "terminals.ghostty"
+group = "terminals"
+name = "Ghostty"
+description = "配置文件、主题与着色器"
+app = "ghostty"
+notes = ["Ghostty 可用 ⌘⇧, 重新加载配置，部分设置需重启 Ghostty 生效"]
+
+[[item.files]]
+path = "~/.config/ghostty"
+include = ["config", "config.ghostty", "*.conf", "*.ghostty", "themes/**", "shaders/**"]
+
+[[item.files]]
+path = "~/Library/Application Support/com.mitchellh.ghostty"
+include = ["config", "config.ghostty", "*.conf", "themes/**", "shaders/**"]
+
+[[item]]
+id = "terminals.iterm2"
+group = "terminals"
+name = "iTerm2"
+description = "偏好设置（含配置文件 Profiles、按键映射、配色预设）与动态配置文件"
+app = "iTerm2"
+notes = ["重新启动 iTerm2 后恢复的设置才会生效"]
+
+[[item.files]]
+path = "~/Library/Application Support/iTerm2/DynamicProfiles"
+include = ["**"]
+
+[[item.defaults]]
+domain = "com.googlecode.iterm2"
+all_keys = true
+exclude_keys = [
+    # window / session / arrangement state
+    "NSWindow*",
+    "NSSplitView*",
+    "NSTableView*",
+    "NSToolbar*",
+    "NSNavPanel*",
+    "NSOSPLastRootDirectory",
+    "NSFontPanel*",
+    "NSColorPanel*",
+    "Window Arrangements",
+    "Default Arrangement Name",
+    "*Arrangement*",
+    "OpenArrangementAtStartup",
+    "*Restore*",
+    "NoSync*",
+    # update / version / first-launch bookkeeping
+    "SU*",
+    "iTerm Version",
+    "*TipOfTheDay*",
+    "*LaunchCount*",
+    "UKCrashReporter*",
+    "kCPK*",
+    # custom prefs folder: the folder may not exist on the new Mac
+    "LoadPrefsFromCustomFolder",
+    "PrefsCustomFolder",
+]
+
+[[item]]
+id = "terminals.wezterm"
+group = "terminals"
+name = "WezTerm"
+description = "~/.wezterm.lua 与 ~/.config/wezterm（Lua 配置与配色）"
+app = "wezterm-gui"
+
+[[item.files]]
+path = "~/.wezterm.lua"
+
+[[item.files]]
+path = "~/.config/wezterm"
+include = ["**/*.lua", "colors/**"]
+
+[[item]]
+id = "terminals.kitty"
+group = "terminals"
+name = "Kitty"
+description = "kitty.conf、包含的 *.conf、主题与自定义 kitten"
+app = "kitty"
+notes = ["在 Kitty 中按 ⌃⌘, 重新加载配置"]
+
+[[item.files]]
+path = "~/.config/kitty"
+include = ["**/*.conf", "themes/**", "*.py"]
+
+# kitty on macOS also reads ~/Library/Preferences/kitty when ~/.config/kitty
+# does not exist.
+[[item.files]]
+path = "~/Library/Preferences/kitty"
+include = ["**/*.conf", "themes/**", "*.py"]
+
+[[item]]
+id = "terminals.alacritty"
+group = "terminals"
+name = "Alacritty"
+description = "alacritty.toml / alacritty.yml 与主题"
+app = "alacritty"
+
+[[item.files]]
+path = "~/.alacritty.toml"
+
+[[item.files]]
+path = "~/.alacritty.yml"
+
+# $XDG_CONFIG_HOME/alacritty.toml (default ~/.config/alacritty.toml).
+[[item.files]]
+path = "~/.config/alacritty.toml"
+
+[[item.files]]
+path = "~/.config/alacritty.yml"
+
+[[item.files]]
+path = "~/.config/alacritty"
+include = ["*.toml", "*.yml", "*.yaml", "themes/**"]
+
+[[item]]
+id = "terminals.warp"
+group = "terminals"
+name = "Warp"
+description = "主题、快捷键、启动配置、工作流与外观偏好（不含账号信息）"
+app = "stable"
+notes = ["登录 Warp 账号后，云端同步的设置可能会覆盖本地外观偏好"]
+
+[[item.files]]
+path = "~/.warp"
+include = [
+    "themes/**",
+    "keybindings.yaml",
+    "launch_configurations/**",
+    "workflows/**",
+    "tab_configs/**",
+    "settings.toml",
+    "settings.yaml",
+]
+
+[[item.defaults]]
+domain = "dev.warp.Warp-Stable"
+# Appearance / editing only. Glob selections additionally pass the privacy
+# key deny-list (account, auth, token, session, telemetry … are dropped).
+keys = [
+    "Theme",
+    "*Theme*",
+    "Font*",
+    "*FontName*",
+    "*FontSize*",
+    "*FontWeight*",
+    "LineHeightRatio",
+    "Cursor*",
+    "*Opacity*",
+    "*Blur*",
+    "InputPosition",
+    "HonorPS1",
+    "Spacing*",
+]
+
+[[item]]
+id = "terminals.terminal-app"
+group = "terminals"
+name = "终端（Terminal.app）"
+description = "描述文件（外观、字体、Shell 行为）与默认/启动描述文件"
+app = "Terminal"
+notes = ["重新打开终端.app 后恢复的描述文件才会生效（若恢复时它在运行，请先在其他终端中执行恢复）"]
+
+[[item.defaults]]
+domain = "com.apple.Terminal"
+keys = [
+    "Window Settings",
+    "Default Window Settings",
+    "Startup Window Settings",
+    "Man Page Window Settings",
+    "SecureKeyboardEntry",
+    "Shell",
+    "ProfileCurrentVersion",
+    "DefaultProfilesVersion",
+    "HasMigratedDefaults",
+]
+
+[[item]]
+id = "terminals.kaku"
+group = "terminals"
+name = "Kaku"
+description = "kaku.lua 与 AI 助手配置 assistant.toml（不含会话、AI 任务与状态文件）"
+app = "kaku-gui"
+notes = ["Kaku 的 Shell 集成（~/.config/kaku/zsh）未备份，可运行 `kaku init` 重新安装"]
+
+[[item.files]]
+path = "~/.config/kaku"
+# Real config only: last_session.json, session_content/, ai_jobs/, last_cwd,
+# lazygit_state.json, last_window_session.json, ai_inline_capability,
+# state.json and the generated zsh/ integration are intentionally left out.
+include = ["*.lua", "assistant.toml", ".kaku_config_version", "colors/**", "themes/**"]
+
+[[item]]
+id = "terminals.rio"
+group = "terminals"
+name = "Rio"
+description = "config.toml 与主题"
+app = "rio"
+
+[[item.files]]
+path = "~/.config/rio"
+include = ["config.toml", "themes/**"]
+
+[[item]]
+id = "terminals.tabby"
+group = "terminals"
+name = "Tabby"
+description = "config.yaml（可能含 SSH 主机与密码，默认不备份）"
+default = false
+app = "Tabby"
+
+[[item.files]]
+path = "~/Library/Application Support/tabby"
+include = ["config.yaml"]
+
+[[item]]
+id = "terminals.hyper"
+group = "terminals"
+name = "Hyper"
+description = ".hyper.js（插件会在 Hyper 启动时按配置自动安装）"
+app = "Hyper"
+
+[[item.files]]
+path = "~/.hyper.js"
+
+[[item.files]]
+path = "~/Library/Application Support/Hyper"
+include = [".hyper.js"]
+
+[[item]]
+id = "terminals.wave"
+group = "terminals"
+name = "Wave Terminal"
+description = "settings.json、终端主题、组件与预设（不含连接与会话数据）"
+app = "Wave"
+
+[[item.files]]
+path = "~/.config/waveterm"
+include = ["settings.json", "termthemes.json", "widgets.json", "presets.json", "presets/**"]

@@ -1,0 +1,177 @@
+# Built-in catalog: shell (see src/catalog.rs for the schema)
+#
+# Conventions used in this file:
+# * Directory specs always carry an `include` allowlist (enforced by validation).
+# * Directory walks are not pruned by `include`, so a spec is never rooted at a
+#   directory that may hold large manager-installed trees (plugin clones,
+#   caches). Instead, root-level files and each wanted subdirectory get their
+#   own spec.
+# * Histories, sessions, caches, `fish_variables`, `.envrc` … are additionally
+#   blocked by the global privacy deny-list (src/privacy.rs).
+
+[[item]]
+id = "shell.zsh"
+group = "shell"
+name = "Zsh"
+description = "Zsh 启动文件（.zshrc .zprofile .zshenv .zlogin .zlogout）、~/.zfunc 自定义函数与补全、~/.config/zsh（ZDOTDIR）"
+notes = ["新开一个终端窗口即可加载恢复的 Zsh 配置"]
+files = [
+    { path = "~/.zshenv" },
+    { path = "~/.zprofile" },
+    { path = "~/.zshrc" },
+    { path = "~/.zlogin" },
+    { path = "~/.zlogout" },
+    { path = "~/.zshrc.local" },
+    { path = "~/.zsh_aliases" },
+    { path = "~/.zfunc", include = ["**"] },
+    # ZDOTDIR layout: only root-level startup files plus function dirs.
+    { path = "~/.config/zsh", include = [".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", "*.zsh", "*.sh", "aliases", "functions", "exports"], exclude = [".p10k.zsh"] },
+    { path = "~/.config/zsh/functions", include = ["**"] },
+    { path = "~/.config/zsh/completions", include = ["**"] },
+    { path = "~/.config/zsh/conf.d", include = ["**"] },
+    # Loose personal snippets in ~/.zsh (plugin clones in subdirs are skipped).
+    { path = "~/.zsh", include = ["*.zsh"] },
+]
+
+[[item]]
+id = "shell.oh-my-zsh"
+group = "shell"
+name = "Oh My Zsh 自定义"
+description = "~/.oh-my-zsh/custom 下的自定义 *.zsh 与主题文件（第三方插件/主题为 git 仓库，不备份）"
+notes = [
+    "custom/plugins 下的第三方插件未备份，请按 .zshrc 中的 plugins=(...) 重新 git clone",
+    "如新机器尚未安装 Oh My Zsh：先把 ~/.oh-my-zsh 改名，安装 Oh My Zsh 后再把 custom 下的文件移回（安装脚本会拒绝覆盖已存在的 ~/.oh-my-zsh）",
+]
+files = [
+    { path = "~/.oh-my-zsh/custom", include = ["*.zsh"] },
+    { path = "~/.oh-my-zsh/custom/themes", include = ["*.zsh-theme"] },
+]
+
+[[item]]
+id = "shell.powerlevel10k"
+group = "shell"
+name = "Powerlevel10k"
+description = "Powerlevel10k 提示符配置 ~/.p10k.zsh（主题本身需另行安装）"
+files = [
+    { path = "~/.p10k.zsh" },
+    { path = "~/.config/zsh/.p10k.zsh" },
+]
+
+[[item]]
+id = "shell.zsh-plugins"
+group = "shell"
+name = "Zsh 插件管理器清单"
+description = "插件列表：antidote（.zsh_plugins.txt）、Zim（.zimrc）、Prezto（.zpreztorc）、Sheldon（plugins.toml）；插件本身需由对应管理器重新安装"
+notes = ["插件清单已恢复，首次启动 Zsh 时插件管理器会自动下载插件（Prezto 需先 git clone ~/.zprezto）"]
+files = [
+    { path = "~/.zsh_plugins.txt" },
+    { path = "~/.zimrc" },
+    { path = "~/.zpreztorc" },
+    { path = "~/.config/zsh/.zsh_plugins.txt" },
+    { path = "~/.config/zsh/.zimrc" },
+    { path = "~/.config/zsh/.zpreztorc" },
+    { path = "~/.config/sheldon/plugins.toml" },
+]
+
+[[item]]
+id = "shell.bash"
+group = "shell"
+name = "Bash"
+description = "Bash 与 sh 启动文件（.bashrc .bash_profile .profile .bash_aliases 等）和 readline 配置 .inputrc"
+files = [
+    { path = "~/.bashrc" },
+    { path = "~/.bash_profile" },
+    { path = "~/.bash_login" },
+    { path = "~/.bash_logout" },
+    { path = "~/.bash_aliases" },
+    { path = "~/.bashrc.local" },
+    { path = "~/.profile" },
+    { path = "~/.inputrc" },
+    { path = "~/.bashrc.d", include = ["*.sh", "*.bash"] },
+]
+
+[[item]]
+id = "shell.fish"
+group = "shell"
+name = "Fish"
+description = "Fish 配置：config.fish、conf.d、functions、completions、themes、fisher 插件清单 fish_plugins（不含 fish_variables 与历史）"
+notes = ["如使用 fisher，恢复后运行 fisher update 同步插件"]
+files = [
+    { path = "~/.config/fish", include = ["config.fish", "fish_plugins", "conf.d/**", "functions/**", "completions/**", "themes/**"] },
+]
+
+[[item]]
+id = "shell.nushell"
+group = "shell"
+name = "Nushell"
+description = "Nushell 配置 config.nu / env.nu / login.nu 及 scripts、autoload 目录（不含历史与插件注册表）"
+files = [
+    { path = "~/Library/Application Support/nushell", include = ["config.nu", "env.nu", "login.nu", "scripts/**", "autoload/**"] },
+    { path = "~/.config/nushell", include = ["config.nu", "env.nu", "login.nu", "scripts/**", "autoload/**"] },
+]
+
+[[item]]
+id = "shell.starship"
+group = "shell"
+name = "Starship"
+description = "Starship 提示符配置 starship.toml"
+files = [
+    { path = "~/.config/starship.toml" },
+    { path = "~/.config/starship", include = ["*.toml"] },
+]
+
+[[item]]
+id = "shell.oh-my-posh"
+group = "shell"
+name = "Oh My Posh"
+description = "Oh My Posh 自定义主题文件（~/.config/oh-my-posh）"
+files = [
+    { path = "~/.config/oh-my-posh", include = ["*.json", "*.jsonc", "*.toml", "*.yaml", "*.yml"] },
+    { path = "~/.config/ohmyposh", include = ["*.json", "*.jsonc", "*.toml", "*.yaml", "*.yml"] },
+]
+
+[[item]]
+id = "shell.atuin"
+group = "shell"
+name = "Atuin"
+description = "Atuin 配置 config.toml 与主题（不含历史数据库与同步密钥）"
+notes = ["如使用 Atuin 同步，请运行 atuin login 并手动输入原来的密钥"]
+files = [
+    { path = "~/.config/atuin", include = ["config.toml", "themes/*.toml"] },
+]
+
+[[item]]
+id = "shell.direnv"
+group = "shell"
+name = "direnv"
+description = "direnv 全局配置 direnv.toml / direnvrc 与 lib 脚本（不含任何 .envrc 与授权记录）"
+files = [
+    { path = "~/.config/direnv", include = ["direnv.toml", "config.toml", "direnvrc", "lib/*.sh"] },
+    { path = "~/.direnvrc" },
+]
+
+[[item]]
+id = "shell.common"
+group = "shell"
+name = "通用别名与环境文件"
+description = "多个 shell 共用的 .aliases / .functions / .exports / .path、.dircolors、.hushlogin"
+files = [
+    { path = "~/.aliases" },
+    { path = "~/.alias" },
+    { path = "~/.functions" },
+    { path = "~/.exports" },
+    { path = "~/.path" },
+    { path = "~/.dircolors" },
+    { path = "~/.hushlogin" },
+    { path = "~/.config/shell", include = ["*.sh", "aliases", "functions", "exports", "path"] },
+]
+
+[[item]]
+id = "shell.local-bin-env"
+group = "shell"
+name = "~/.local/bin/env"
+description = "uv 等安装器生成的 PATH 脚本 env / env.fish（.zshrc、.profile 常会 source 它，缺失会导致 shell 启动报错）"
+files = [
+    { path = "~/.local/bin/env" },
+    { path = "~/.local/bin/env.fish" },
+]

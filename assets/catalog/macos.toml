@@ -1,0 +1,695 @@
+# Built-in catalog: macos (see src/catalog.rs for the schema)
+#
+# macOS system settings, restored by merging the stored keys into the live
+# preference domain (`defaults export` -> merge -> `defaults import`).
+#
+# Rules for this file:
+# * Every domain uses an explicit key allowlist (never `all_keys` for system
+#   domains). Exact names are trusted as-is; globs additionally go through the
+#   privacy key deny-list, so keys such as `show-recents` / `mru-spaces` must be
+#   listed exactly.
+# * Filtering is top-level only: never list a dict/array/data key whose nested
+#   content could hold private data (recent items, window frames, display or
+#   device identifiers, account state, user-typed text).
+# * At most one [[item.defaults]] block per (domain, current_host) per item:
+#   a second block with the same stored name is ignored by the backup.
+# * Keys missing on the source Mac are simply not stored (the new Mac keeps
+#   its own default for them).
+#
+# Deliberately NOT included (verified on macOS 27.2):
+# * com.apple.dock recent-apps, loc/region, mod-count, trash-full, last-*
+# * com.apple.spaces SpacesDisplayConfiguration (display UUIDs, window ids)
+# * com.apple.finder FXRecentFolders, GoToField*, RecentMoveAndCopyDestinations,
+#   SGTRecentFileSearches, FXDesktopVolumePositions, NSWindow Frame *,
+#   FXICloud*, *ProviderID, sidebar widths, FavoriteTagNames
+# * NSGlobalDomain NSUserDictionaryReplacementItems (user-typed text
+#   replacements), AK*, com.apple.gms.*, NSLinguisticDataAssets*
+# * com.apple.HIToolbox AppleInputSourceHistory / AppleSelectedInputSources /
+#   AppleCurrentKeyboardLayoutInputSourceID (state, not settings)
+# * com.apple.controlcenter *CustomizationState blobs, IRServiceToken,
+#   LastSelectedDisplayUUID, AirplayReceiverAdvertising, Preferred Position *
+# * com.apple.screensaver askForPassword: no longer a user preference (managed
+#   by the system via `sysadminctl -screenLock`)
+# * com.apple.LaunchServices/com.apple.launchservices.secure LSHandlers
+#   (default apps): the domain needs a `/`, which the catalog schema rejects
+# * com.apple.ncprefs (notifications: per-app paths + opaque blobs)
+
+# ---------------------------------------------------------------------------
+# Dock & Mission Control
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "macos.dock"
+group = "macos"
+name = "程序坞"
+description = "程序坞大小、位置、自动隐藏、动画效果与触发角"
+restart = ["Dock"]
+
+[[item.defaults]]
+domain = "com.apple.dock"
+keys = [
+  "autohide",
+  "autohide-delay",
+  "autohide-time-modifier",
+  "tilesize",
+  "largesize",
+  "magnification",
+  "orientation",
+  "mineffect",
+  "minimize-to-application",
+  "show-recents",
+  "show-process-indicators",
+  "showhidden",
+  "static-only",
+  "launchanim",
+  "scroll-to-open",
+  "enable-spring-load-actions-on-all-items",
+  "mouse-over-hilite-stack",
+  "size-immutable",
+  "position-immutable",
+  "contents-immutable",
+  "wvous-tl-corner",
+  "wvous-tl-modifier",
+  "wvous-tr-corner",
+  "wvous-tr-modifier",
+  "wvous-bl-corner",
+  "wvous-bl-modifier",
+  "wvous-br-corner",
+  "wvous-br-modifier",
+]
+
+[[item]]
+id = "macos.dock-apps"
+group = "macos"
+name = "程序坞中的应用"
+description = "程序坞固定的应用与文件夹（布局），未安装的应用会显示为问号"
+restart = ["Dock"]
+
+[[item.defaults]]
+domain = "com.apple.dock"
+keys = ["persistent-apps", "persistent-others"]
+# Tiles embed `book` bookmark blobs (volume UUIDs, absolute paths); the Dock
+# rebuilds them from tile-data.file-data._CFURLString.
+strip_nested = ["book"]
+
+[[item]]
+id = "macos.mission-control"
+group = "macos"
+name = "调度中心"
+description = "空间自动排列、按应用分组窗口、多显示器空间与相关手势"
+restart = ["Dock"]
+notes = ["「显示器具有单独的空间」需要注销后重新登录才能生效"]
+
+[[item.defaults]]
+domain = "com.apple.dock"
+keys = [
+  "mru-spaces",
+  "expose-group-apps",
+  "expose-animation-duration",
+  "showAppExposeGestureEnabled",
+  "showMissionControlGestureEnabled",
+  "showDesktopGestureEnabled",
+  "showLaunchpadGestureEnabled",
+]
+
+[[item.defaults]]
+domain = "com.apple.spaces"
+keys = ["spans-displays"]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = ["AppleSpacesSwitchOnActivate"]
+
+# ---------------------------------------------------------------------------
+# Finder
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "macos.finder"
+group = "macos"
+name = "访达"
+description = "默认视图与显示选项、路径栏/状态栏、新窗口位置、桌面图标、扩展名与废纸篓设置"
+restart = ["Finder"]
+
+[[item.defaults]]
+domain = "com.apple.finder"
+keys = [
+  "FXPreferredViewStyle",
+  "FXPreferredSearchViewStyle",
+  "FXPreferredGroupBy",
+  "FXArrangeGroupViewBy",
+  "FXDefaultSearchScope",
+  "FXEnableExtensionChangeWarning",
+  "FXEnableRemoveFromICloudDriveWarning",
+  "FXRemoveOldTrashItems",
+  "WarnOnEmptyTrash",
+  "_FXSortFoldersFirst",
+  "_FXSortFoldersFirstOnDesktop",
+  "_FXShowPosixPathInTitle",
+  "AppleShowAllFiles",
+  "ShowPathbar",
+  "ShowStatusBar",
+  "ShowSidebar",
+  "ShowPreviewPane",
+  "ShowRecentTags",
+  "FinderSpawnTab",
+  "NewWindowTarget",
+  "NewWindowTargetPath",
+  "ShowHardDrivesOnDesktop",
+  "ShowExternalHardDrivesOnDesktop",
+  "ShowRemovableMediaOnDesktop",
+  "ShowMountedServersOnDesktop",
+  "QuitMenuItem",
+  "DisableAllAnimations",
+  "StandardViewSettings",
+  "StandardViewOptions",
+  "DesktopViewSettings",
+  "NSToolbar Configuration Browser",
+]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "AppleShowAllExtensions",
+  "AppleShowAllFiles",
+  "NSDocumentSaveNewDocumentsToCloud",
+  "NSNavPanelExpandedStateForSaveMode",
+  "NSNavPanelExpandedStateForSaveMode2",
+  "PMPrintingExpandedStateForPrint",
+  "PMPrintingExpandedStateForPrint2",
+  "com.apple.springing.enabled",
+  "com.apple.springing.delay",
+]
+
+[[item]]
+id = "macos.desktop-services"
+group = "macos"
+name = "网络与外置磁盘的 .DS_Store"
+description = "在网络卷宗和 USB 磁盘上不生成 .DS_Store 文件"
+notes = [".DS_Store 设置需要注销后重新登录才能生效"]
+
+[[item.defaults]]
+domain = "com.apple.desktopservices"
+keys = ["DSDontWriteNetworkStores", "DSDontWriteUSBStores"]
+
+# ---------------------------------------------------------------------------
+# Keyboard, input sources & shortcuts
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "macos.keyboard"
+group = "macos"
+name = "键盘与输入法"
+description = "按键重复、fn/地球仪键、修饰键映射、自动纠错与引号、已启用的输入法与拼音设置"
+notes = ["键盘与输入法设置需要注销后重新登录才能完全生效"]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "KeyRepeat",
+  "InitialKeyRepeat",
+  "ApplePressAndHoldEnabled",
+  "AppleKeyboardUIMode",
+  "com.apple.keyboard.fnState",
+  "NSAutomaticCapitalizationEnabled",
+  "NSAutomaticDashSubstitutionEnabled",
+  "NSAutomaticPeriodSubstitutionEnabled",
+  "NSAutomaticQuoteSubstitutionEnabled",
+  "NSAutomaticSpellingCorrectionEnabled",
+  "NSAutomaticTextCompletionEnabled",
+  "NSAutomaticInlinePredictionEnabled",
+  "WebAutomaticSpellingCorrectionEnabled",
+  "NSSpellCheckerAutomaticallyIdentifiesLanguages",
+  "NSPreferredSpellServerLanguage",
+  "KB_SpellingLanguage",
+  "KB_DoubleQuoteOption",
+  "KB_SingleQuoteOption",
+  "NSUserQuotesArray",
+]
+
+# Modifier key remapping is stored per keyboard model (vendor-product ids).
+[[item.defaults]]
+domain = "NSGlobalDomain"
+current_host = true
+keys = ["com.apple.keyboard.modifiermapping.*"]
+
+[[item.defaults]]
+domain = "com.apple.HIToolbox"
+keys = ["AppleEnabledInputSources", "AppleFnUsageType"]
+
+[[item.defaults]]
+domain = "com.apple.inputsources"
+keys = ["AppleEnabledThirdPartyInputSources"]
+
+[[item.defaults]]
+domain = "com.apple.TextInputMenu"
+keys = ["visible"]
+
+[[item.defaults]]
+domain = "com.apple.inputmethod.CoreChineseEngineFramework"
+keys = ["fuzzyPinyinEnabled", "fuzzyPinyinPairs"]
+
+[[item]]
+id = "macos.shortcuts"
+group = "macos"
+name = "键盘快捷键"
+description = "系统快捷键（调度中心、截屏、输入法切换、聚焦等）与全局自定义菜单快捷键"
+notes = ["快捷键需要注销后重新登录才能完全生效"]
+
+[[item.defaults]]
+domain = "com.apple.symbolichotkeys"
+keys = ["AppleSymbolicHotKeys"]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = ["NSUserKeyEquivalents"]
+
+# ---------------------------------------------------------------------------
+# Pointing devices
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "macos.trackpad"
+group = "macos"
+name = "触控板"
+description = "轻点来点按、三指拖移、辅助点按、手势、跟踪速度与自然滚动"
+notes = ["触控板设置需要注销后重新登录才能完全生效"]
+
+[[item.defaults]]
+domain = "com.apple.AppleMultitouchTrackpad"
+keys = [
+  "Clicking",
+  "DragLock",
+  "Dragging",
+  "FirstClickThreshold",
+  "SecondClickThreshold",
+  "ActuateDetents",
+  "ActuationStrength",
+  "ForceSuppressed",
+  "TrackpadCornerSecondaryClick",
+  "TrackpadRightClick",
+  "TrackpadThreeFingerDrag",
+  "TrackpadThreeFingerTapGesture",
+  "TrackpadThreeFingerHorizSwipeGesture",
+  "TrackpadThreeFingerVertSwipeGesture",
+  "TrackpadFourFingerHorizSwipeGesture",
+  "TrackpadFourFingerVertSwipeGesture",
+  "TrackpadFourFingerPinchGesture",
+  "TrackpadFiveFingerPinchGesture",
+  "TrackpadTwoFingerDoubleTapGesture",
+  "TrackpadTwoFingerFromRightEdgeSwipeGesture",
+  "TrackpadPinch",
+  "TrackpadRotate",
+  "TrackpadScroll",
+  "TrackpadHorizScroll",
+  "TrackpadMomentumScroll",
+  "TrackpadHandResting",
+  "USBMouseStopsTrackpad",
+]
+
+[[item.defaults]]
+domain = "com.apple.driver.AppleBluetoothMultitouch.trackpad"
+keys = [
+  "Clicking",
+  "DragLock",
+  "Dragging",
+  "TrackpadCornerSecondaryClick",
+  "TrackpadRightClick",
+  "TrackpadThreeFingerDrag",
+  "TrackpadThreeFingerTapGesture",
+  "TrackpadThreeFingerHorizSwipeGesture",
+  "TrackpadThreeFingerVertSwipeGesture",
+  "TrackpadFourFingerHorizSwipeGesture",
+  "TrackpadFourFingerVertSwipeGesture",
+  "TrackpadFourFingerPinchGesture",
+  "TrackpadFiveFingerPinchGesture",
+  "TrackpadTwoFingerDoubleTapGesture",
+  "TrackpadTwoFingerFromRightEdgeSwipeGesture",
+  "TrackpadPinch",
+  "TrackpadRotate",
+  "TrackpadScroll",
+  "TrackpadHorizScroll",
+  "TrackpadMomentumScroll",
+  "TrackpadHandResting",
+  "USBMouseStopsTrackpad",
+]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "com.apple.trackpad.scaling",
+  "com.apple.trackpad.forceClick",
+  "com.apple.swipescrolldirection",
+  "com.apple.mouse.tapBehavior",
+  "AppleEnableSwipeNavigateWithScrolls",
+]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+current_host = true
+keys = [
+  "com.apple.mouse.tapBehavior",
+  "com.apple.trackpad.enableSecondaryClick",
+  "com.apple.trackpad.trackpadCornerClickBehavior",
+  "com.apple.trackpad.threeFingerDragGesture",
+  "com.apple.trackpad.threeFingerTapGesture",
+  "com.apple.trackpad.threeFingerHorizSwipeGesture",
+  "com.apple.trackpad.threeFingerVertSwipeGesture",
+  "com.apple.trackpad.fourFingerHorizSwipeGesture",
+  "com.apple.trackpad.fourFingerVertSwipeGesture",
+  "com.apple.trackpad.fourFingerPinchSwipeGesture",
+  "com.apple.trackpad.fiveFingerPinchSwipeGesture",
+  "com.apple.trackpad.twoFingerDoubleTapGesture",
+  "com.apple.trackpad.twoFingerFromRightEdgeSwipeGesture",
+  "com.apple.trackpad.pinchGesture",
+  "com.apple.trackpad.rotateGesture",
+  "com.apple.trackpad.momentumScroll",
+  "com.apple.trackpad.scrollBehavior",
+]
+
+[[item]]
+id = "macos.mouse"
+group = "macos"
+name = "鼠标"
+description = "跟踪/滚动速度、指针加速、双击速度、妙控鼠标手势与按键设置"
+notes = ["鼠标设置需要注销后重新登录才能完全生效"]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "com.apple.mouse.scaling",
+  "com.apple.mouse.linear",
+  "com.apple.mouse.doubleClickThreshold",
+  "com.apple.scrollwheel.scaling",
+  "com.apple.swipescrolldirection",
+  "AppleEnableMouseSwipeNavigateWithScrolls",
+]
+
+[[item.defaults]]
+domain = "com.apple.AppleMultitouchMouse"
+keys = [
+  "MouseButtonDivision",
+  "MouseButtonMode",
+  "MouseHorizontalScroll",
+  "MouseVerticalScroll",
+  "MouseMomentumScroll",
+  "MouseOneFingerDoubleTapGesture",
+  "MouseTwoFingerDoubleTapGesture",
+  "MouseTwoFingerHorizSwipeGesture",
+]
+
+[[item.defaults]]
+domain = "com.apple.driver.AppleBluetoothMultitouch.mouse"
+keys = [
+  "MouseButtonDivision",
+  "MouseButtonMode",
+  "MouseHorizontalScroll",
+  "MouseVerticalScroll",
+  "MouseMomentumScroll",
+  "MouseOneFingerDoubleTapGesture",
+  "MouseTwoFingerDoubleTapGesture",
+  "MouseTwoFingerHorizSwipeGesture",
+]
+
+[[item.defaults]]
+domain = "com.apple.driver.AppleHIDMouse"
+keys = [
+  "Button1",
+  "Button2",
+  "Button3",
+  "Button4",
+  "Button4Click",
+  "Button4Force",
+  "ButtonDominance",
+  "ScrollH",
+  "ScrollS",
+  "ScrollSSize",
+  "ScrollV",
+]
+
+# ---------------------------------------------------------------------------
+# Look & feel
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "macos.appearance"
+group = "macos"
+name = "外观"
+description = "深色/浅色模式、强调色与高亮色、图标与玻璃效果、滚动条、侧边栏图标大小"
+notes = ["部分外观设置需要重新打开应用或注销后才能生效"]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "AppleInterfaceStyle",
+  "AppleInterfaceStyleSwitchesAutomatically",
+  "AppleAccentColor",
+  "AppleHighlightColor",
+  "AppleAquaColorVariant",
+  "AppleIconAppearanceTheme",
+  "AppleIconAppearanceTintColor",
+  "NSGlassTintAmount",
+  "AppleReduceDesktopTinting",
+  "AppleShowScrollBars",
+  "AppleScrollerPagingBehavior",
+  "NSTableViewDefaultSizeMode",
+  "AppleFontSmoothing",
+]
+
+[[item]]
+id = "macos.window-manager"
+group = "macos"
+name = "窗口与台前调度"
+description = "台前调度、点按墙纸显示桌面、窗口平铺、标题栏双击、标签页偏好与关闭窗口行为"
+
+[[item.defaults]]
+domain = "com.apple.WindowManager"
+keys = [
+  "GloballyEnabled",
+  "AutoHide",
+  "AppWindowGroupingBehavior",
+  "HideDesktop",
+  "StageManagerHideWidgets",
+  "StandardHideDesktopIcons",
+  "StandardHideWidgets",
+  "EnableStandardClickToShowDesktop",
+  "EnableTilingByEdgeDrag",
+  "EnableTopTilingByEdgeDrag",
+  "EnableTilingOptionAccelerator",
+  "EnableTiledWindowMargins",
+]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "AppleActionOnDoubleClick",
+  "AppleMiniaturizeOnDoubleClick",
+  "AppleWindowTabbingMode",
+  "NSCloseAlwaysConfirmsChanges",
+  "NSQuitAlwaysKeepsWindows",
+  "NSWindowShouldDragOnGesture",
+]
+
+[[item]]
+id = "macos.menubar"
+group = "macos"
+name = "菜单栏"
+description = "菜单栏自动隐藏、时钟格式、控制中心项目在菜单栏中的显示"
+restart = ["ControlCenter"]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "_HIHideMenuBar",
+  "AppleMenuBarVisibleInFullscreen",
+  "NSStatusItemSpacing",
+  "NSStatusItemSelectionPadding",
+]
+
+# Menu bar icon spacing is usually set per host:
+# `defaults -currentHost write -globalDomain NSStatusItemSpacing -int 6`.
+[[item.defaults]]
+domain = "NSGlobalDomain"
+current_host = true
+keys = [
+  "NSStatusItemSpacing",
+  "NSStatusItemSelectionPadding",
+]
+
+[[item.defaults]]
+domain = "com.apple.menuextra.clock"
+keys = [
+  "ShowAMPM",
+  "ShowDate",
+  "ShowDayOfWeek",
+  "ShowSeconds",
+  "FlashDateSeparators",
+  "IsAnalog",
+]
+
+# Named Control Center modules ("NSStatusItem VisibleCC Bluetooth" …). The
+# index-based "NSStatusItem Visible Item-N" keys are not stable across Macs.
+[[item.defaults]]
+domain = "com.apple.controlcenter"
+keys = ["NSStatusItem VisibleCC *"]
+
+[[item.defaults]]
+domain = "com.apple.controlcenter"
+current_host = true
+keys = [
+  "AccessibilityShortcuts",
+  "Battery",
+  "BatteryShowPercentage",
+  "Bluetooth",
+  "Display",
+  "FocusModes",
+  "Hearing",
+  "KeyboardBrightness",
+  "MusicRecognition",
+  "NowPlaying",
+  "ScreenMirroring",
+  "Siri",
+  "Sound",
+  "Spotlight",
+  "StageManager",
+  "UserSwitcher",
+  "WiFi",
+]
+
+[[item.defaults]]
+domain = "com.apple.Siri"
+keys = ["StatusMenuVisible"]
+
+[[item.defaults]]
+domain = "com.apple.Spotlight"
+current_host = true
+keys = ["MenuItemHidden"]
+
+[[item]]
+id = "macos.screenshot"
+group = "macos"
+name = "截屏"
+description = "截屏保存位置、格式、文件名、阴影、缩略图与鼠标指针显示"
+restart = ["SystemUIServer"]
+notes = ["若截屏保存位置的文件夹在新 Mac 上不存在，请先创建它"]
+
+[[item.defaults]]
+domain = "com.apple.screencapture"
+keys = [
+  "location",
+  "type",
+  "name",
+  "include-date",
+  "disable-shadow",
+  "show-thumbnail",
+  "showsCursor",
+  "showsClicks",
+  "style",
+  "target",
+  "target-screenshot",
+  "target-screenrecording",
+  "save-selections",
+  "video",
+]
+
+[[item]]
+id = "macos.screensaver"
+group = "macos"
+name = "屏幕保护程序"
+description = "屏幕保护程序样式、启动时间与时钟显示"
+notes = ["「进入屏保后要求输入密码」由系统管理，需在「系统设置 › 锁定屏幕」中手动设置"]
+
+[[item.defaults]]
+domain = "com.apple.screensaver"
+current_host = true
+keys = ["idleTime", "moduleDict", "showClock"]
+
+[[item]]
+id = "macos.sound"
+group = "macos"
+name = "提示音"
+description = "提示音样式与音量、界面音效、调节音量时播放反馈、闪烁屏幕"
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "com.apple.sound.beep.sound",
+  "com.apple.sound.beep.volume",
+  "com.apple.sound.beep.flash",
+  "com.apple.sound.beep.feedback",
+  "com.apple.sound.uiaudio.enabled",
+]
+
+[[item.defaults]]
+domain = "com.apple.soundpref"
+current_host = true
+keys = ["AlertsUseMainDevice"]
+
+[[item]]
+id = "macos.spotlight"
+group = "macos"
+name = "聚焦搜索"
+description = "聚焦搜索结果中启用的类别"
+notes = ["聚焦搜索设置可能需要注销后重新登录才能生效"]
+
+[[item.defaults]]
+domain = "com.apple.Spotlight"
+keys = ["orderedItems", "EnabledPreferenceRules"]
+
+# ---------------------------------------------------------------------------
+# Language, region & accessibility
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "macos.language-region"
+group = "macos"
+name = "语言与地区"
+description = "首选语言、地区、度量单位、温度单位、每周第一天、日期/时间/数字格式"
+notes = ["语言与地区设置需要注销后重新登录才能生效"]
+
+[[item.defaults]]
+domain = "NSGlobalDomain"
+keys = [
+  "AppleLanguages",
+  "AppleLocale",
+  "AppleMeasurementUnits",
+  "AppleMetricUnits",
+  "AppleTemperatureUnit",
+  "AppleFirstWeekday",
+  "AppleICUForce24HourTime",
+  "AppleICUForce12HourTime",
+  "AppleICUDateFormatStrings",
+  "AppleICUTimeFormatStrings",
+  "AppleICUNumberSymbols",
+  "AppleCollationOrder",
+]
+
+[[item]]
+id = "macos.accessibility"
+group = "macos"
+name = "辅助功能"
+description = "减弱动态效果与透明度、增强对比度、指针大小、缩放、粘滞键/慢速键（写入可能需要完全磁盘访问权限）"
+notes = [
+  "辅助功能设置受系统保护：若恢复失败，请在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」中允许当前终端后重试",
+]
+
+[[item.defaults]]
+domain = "com.apple.universalaccess"
+keys = [
+  "reduceMotion",
+  "reduceTransparency",
+  "increaseContrast",
+  "differentiateWithoutColor",
+  "grayscale",
+  "mouseDriverCursorSize",
+  "showWindowTitlebarIcons",
+  "closeViewScrollWheelToggle",
+  "closeViewHotkeysEnabled",
+  "closeViewSmoothImages",
+  "stickyKey",
+  "useStickyKeysShortcutKeys",
+  "slowKey",
+  "slowKeyDelay",
+  "hoverTextEnabled",
+  "hoverTypingEnabled",
+]

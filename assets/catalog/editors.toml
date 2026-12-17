@@ -1,0 +1,215 @@
+# Built-in catalog: editors (see src/catalog.rs for the schema)
+#
+# Settings, keybindings, snippets and themes only. Editor state (workspace /
+# global storage, local history, AI conversations, prompt databases, caches)
+# is never included. Extension lists are separate items implemented in
+# src/modules/editors.rs (editors.*-extensions).
+#
+# JetBrains IDEs are intentionally not covered: their config lives in
+# per-product, per-version directories (…/JetBrains/<Product><Version>/) that
+# mix options with state, accounts and licence keys, and the IDEs already
+# offer "Import settings from previous version" plus built-in Backup and Sync.
+
+[[item]]
+id = "editors.zed"
+group = "editors"
+name = "Zed"
+description = "settings.json、keymap.json、tasks.json、debug.json、主题与代码片段（不含 AI 对话、提示词库与数据库）"
+
+[[item.files]]
+path = "~/.config/zed"
+include = ["settings.json", "keymap.json", "tasks.json", "debug.json", "themes/**", "snippets/**"]
+
+# --- VS Code family ----------------------------------------------------------
+# Profiles (User/profiles/<id>/…) are restored as files, but the profile list
+# itself lives in globalStorage (state, never backed up).
+
+[[item]]
+id = "editors.vscode"
+group = "editors"
+name = "VS Code"
+description = "settings.json、keybindings.json、tasks.json、mcp.json、代码片段与提示词文件"
+notes = ["VS Code 配置文件（Profiles）的设置已恢复到 User/profiles/；若新机器上没有对应的 Profile，请用『配置文件 → 导入』重新创建"]
+
+[[item.files]]
+path = "~/Library/Application Support/Code/User"
+include = [
+    "settings.json",
+    "keybindings.json",
+    "tasks.json",
+    "mcp.json",
+    "snippets/**",
+    "prompts/**",
+    "profiles/*/settings.json",
+    "profiles/*/keybindings.json",
+    "profiles/*/tasks.json",
+    "profiles/*/mcp.json",
+    "profiles/*/snippets/**",
+    "profiles/*/prompts/**",
+]
+
+[[item]]
+id = "editors.vscode-insiders"
+group = "editors"
+name = "VS Code Insiders"
+description = "settings.json、keybindings.json、tasks.json、mcp.json、代码片段与提示词文件"
+notes = ["VS Code Insiders 配置文件（Profiles）的设置已恢复到 User/profiles/；若新机器上没有对应的 Profile，请用『配置文件 → 导入』重新创建"]
+
+[[item.files]]
+path = "~/Library/Application Support/Code - Insiders/User"
+include = [
+    "settings.json",
+    "keybindings.json",
+    "tasks.json",
+    "mcp.json",
+    "snippets/**",
+    "prompts/**",
+    "profiles/*/settings.json",
+    "profiles/*/keybindings.json",
+    "profiles/*/tasks.json",
+    "profiles/*/mcp.json",
+    "profiles/*/snippets/**",
+    "profiles/*/prompts/**",
+]
+
+[[item]]
+id = "editors.cursor"
+group = "editors"
+name = "Cursor"
+description = "settings.json、keybindings.json、代码片段与全局 MCP 配置 ~/.cursor/mcp.json"
+
+[[item.files]]
+path = "~/Library/Application Support/Cursor/User"
+include = [
+    "settings.json",
+    "keybindings.json",
+    "tasks.json",
+    "mcp.json",
+    "snippets/**",
+    "prompts/**",
+    "profiles/*/settings.json",
+    "profiles/*/keybindings.json",
+    "profiles/*/tasks.json",
+    "profiles/*/snippets/**",
+]
+
+[[item.files]]
+path = "~/.cursor/mcp.json"
+
+[[item]]
+id = "editors.windsurf"
+group = "editors"
+name = "Windsurf"
+description = "settings.json、keybindings.json、代码片段、MCP 配置与全局规则"
+
+[[item.files]]
+path = "~/Library/Application Support/Windsurf/User"
+include = [
+    "settings.json",
+    "keybindings.json",
+    "tasks.json",
+    "mcp.json",
+    "snippets/**",
+    "profiles/*/settings.json",
+    "profiles/*/keybindings.json",
+    "profiles/*/tasks.json",
+    "profiles/*/snippets/**",
+]
+
+[[item.files]]
+path = "~/.codeium/windsurf/mcp_config.json"
+
+[[item.files]]
+path = "~/.codeium/windsurf/memories/global_rules.md"
+
+[[item]]
+id = "editors.vscodium"
+group = "editors"
+name = "VSCodium"
+description = "settings.json、keybindings.json、tasks.json 与代码片段"
+
+[[item.files]]
+path = "~/Library/Application Support/VSCodium/User"
+include = [
+    "settings.json",
+    "keybindings.json",
+    "tasks.json",
+    "mcp.json",
+    "snippets/**",
+    "profiles/*/settings.json",
+    "profiles/*/keybindings.json",
+    "profiles/*/tasks.json",
+    "profiles/*/snippets/**",
+]
+
+[[item]]
+id = "editors.antigravity"
+group = "editors"
+name = "Antigravity"
+description = "编辑器设置/快捷键/代码片段（IDE 版；代理配置与 MCP 见命令行分组的 Antigravity 项）"
+
+# Antigravity IDE (VS Code based) user directory. Antigravity 2.x (agent app)
+# keeps no editor settings here — only Chromium state, which is not listed.
+[[item.files]]
+path = "~/Library/Application Support/Antigravity/User"
+include = [
+    "settings.json",
+    "keybindings.json",
+    "tasks.json",
+    "mcp.json",
+    "snippets/**",
+    "profiles/*/settings.json",
+    "profiles/*/keybindings.json",
+    "profiles/*/tasks.json",
+    "profiles/*/snippets/**",
+]
+
+# MCP servers (~/.gemini/config/mcp_config.json …) are covered by cli.antigravity.
+
+[[item]]
+id = "editors.sublime-text"
+group = "editors"
+name = "Sublime Text"
+description = "Packages/User 中的设置、快捷键、代码片段、构建系统与配色（Package Control 会按设置自动补装插件）"
+app = "sublime_text"
+
+[[item.files]]
+path = "~/Library/Application Support/Sublime Text/Packages/User"
+include = [
+    "*.sublime-settings",
+    "*.sublime-keymap",
+    "*.sublime-mousemap",
+    "*.sublime-snippet",
+    "*.sublime-build",
+    "*.sublime-completions",
+    "*.sublime-commands",
+    "*.sublime-menu",
+    "*.sublime-macro",
+    "*.sublime-color-scheme",
+    "*.sublime-theme",
+    "*.sublime-syntax",
+    "*.tmPreferences",
+    "*.py",
+    "snippets/**/*.sublime-snippet",
+]
+exclude = ["Package Control.last-run", "Package Control.ca-*", "*.user-ca-bundle"]
+
+[[item.files]]
+path = "~/Library/Application Support/Sublime Text 3/Packages/User"
+include = [
+    "*.sublime-settings",
+    "*.sublime-keymap",
+    "*.sublime-mousemap",
+    "*.sublime-snippet",
+    "*.sublime-build",
+    "*.sublime-completions",
+    "*.sublime-commands",
+    "*.sublime-menu",
+    "*.sublime-macro",
+    "*.sublime-color-scheme",
+    "*.sublime-theme",
+    "*.sublime-syntax",
+    "*.tmPreferences",
+    "*.py",
+]
+exclude = ["Package Control.last-run", "Package Control.ca-*", "*.user-ca-bundle"]

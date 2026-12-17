@@ -1,0 +1,751 @@
+# Built-in catalog: cli (see src/catalog.rs for the schema)
+#
+# Conventions used in this file:
+# * Directory specs always carry an `include` allowlist (enforced by validation).
+# * Directory walks are not pruned by `include` and stop after 2000 files, so a
+#   spec is never rooted at a tool directory that also holds bulky state
+#   (~/.claude, ~/.codex, ~/.gemini, ~/.vim, helix runtime …). Root-level files
+#   and each wanted subdirectory get their own spec instead.
+# * Inside AI tool directories only explicit file names are listed (never
+#   `*.json`): those directories mix configuration with credentials and state.
+# * Credentials, histories, sessions, caches, databases and logs are also
+#   blocked by the global privacy deny-list (src/privacy.rs); secrets inside
+#   the backed-up text files are scrubbed automatically.
+# * uv (~/.config/uv) and mise are covered by the devtools group.
+
+# ---------------------------------------------------------------------------
+# Version control
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.git"
+group = "cli"
+name = "Git"
+description = "Git 全局配置（包含 user.name / user.email、别名、delta 等设置）与全局 ignore / attributes / 提交模板"
+files = [
+    { path = "~/.gitconfig" },
+    { path = "~/.gitconfig.local" },
+    { path = "~/.gitignore_global" },
+    { path = "~/.gitignore" },
+    { path = "~/.gitattributes" },
+    { path = "~/.gitattributes_global" },
+    { path = "~/.gitmessage" },
+    { path = "~/.config/git", include = ["config*", "ignore", "attributes", "message", "template*", "*.gitconfig", "*.inc"] },
+    { path = "~/.config/git/hooks", include = ["*"], exclude = ["*.sample"] },
+]
+
+[[item]]
+id = "cli.gh"
+group = "cli"
+name = "GitHub CLI"
+description = "gh 配置 config.yml（别名、编辑器、协议等）；登录令牌 hosts.yml 不会备份"
+notes = ["恢复后运行 gh auth login 重新登录；扩展可用 gh extension install 重新安装"]
+files = [
+    { path = "~/.config/gh/config.yml" },
+]
+
+[[item]]
+id = "cli.lazygit"
+group = "cli"
+name = "lazygit"
+description = "lazygit 配置 config.yml（不含 state.yml 运行状态）"
+files = [
+    { path = "~/Library/Application Support/lazygit/config.yml" },
+    { path = "~/.config/lazygit/config.yml" },
+]
+
+[[item]]
+id = "cli.tig"
+group = "cli"
+name = "tig"
+description = "tig 配置 .tigrc"
+files = [
+    { path = "~/.tigrc" },
+    { path = "~/.config/tig/config" },
+]
+
+[[item]]
+id = "cli.jj"
+group = "cli"
+name = "Jujutsu (jj)"
+description = "jj 配置（包含 user.name / user.email）"
+files = [
+    { path = "~/.jjconfig.toml" },
+    { path = "~/.config/jj", include = ["config.toml", "conf.d/*.toml"] },
+    { path = "~/Library/Application Support/jj", include = ["config.toml", "conf.d/*.toml"] },
+]
+
+[[item]]
+id = "cli.gitui"
+group = "cli"
+name = "gitui"
+description = "gitui 按键与主题配置（*.ron）"
+files = [
+    { path = "~/.config/gitui", include = ["*.ron"] },
+    { path = "~/Library/Application Support/gitui", include = ["*.ron"] },
+]
+
+# ---------------------------------------------------------------------------
+# Terminal multiplexers
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.tmux"
+group = "cli"
+name = "tmux"
+description = "tmux 配置 .tmux.conf 与 ~/.config/tmux（不含 TPM 安装的 plugins/）"
+notes = ["如使用 TPM：先 git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm，再在 tmux 中按 prefix + I 安装插件"]
+files = [
+    { path = "~/.tmux.conf" },
+    { path = "~/.tmux.conf.local" },
+    { path = "~/.config/tmux", include = ["*.conf", "*.conf.local", "*.tmux", "*.sh"] },
+    { path = "~/.config/tmux/conf.d", include = ["**"] },
+    { path = "~/.config/tmux/scripts", include = ["**"] },
+]
+
+[[item]]
+id = "cli.zellij"
+group = "cli"
+name = "Zellij"
+description = "Zellij 配置 config.kdl、layouts 与 themes（不含插件二进制）"
+files = [
+    { path = "~/.config/zellij", include = ["*.kdl", "layouts/**", "themes/**"] },
+    { path = "~/Library/Application Support/org.Zellij-Contributors.Zellij", include = ["*.kdl", "layouts/**", "themes/**"] },
+]
+
+[[item]]
+id = "cli.screen"
+group = "cli"
+name = "GNU Screen"
+description = "screen 配置 .screenrc"
+files = [
+    { path = "~/.screenrc" },
+]
+
+# ---------------------------------------------------------------------------
+# Terminal editors
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.neovim"
+group = "cli"
+name = "Neovim"
+description = "Neovim 配置 ~/.config/nvim（含 lazy-lock.json；插件由插件管理器重新下载）"
+notes = ["首次启动 nvim 时插件管理器会按锁文件自动安装插件"]
+files = [
+    { path = "~/.config/nvim", include = ["**"], exclude = ["pack/**", "plugin/packer_compiled.lua", "**/*.bak", "**/*.orig"] },
+]
+
+[[item]]
+id = "cli.vim"
+group = "cli"
+name = "Vim"
+description = "Vim 配置 .vimrc 与 ~/.vim 下的自定义脚本（不含 plugged/、bundle/、pack/ 插件目录及 swap/undo/viminfo）"
+notes = ["插件请用原插件管理器重新安装（如 vim-plug 的 :PlugInstall）"]
+files = [
+    { path = "~/.vimrc" },
+    { path = "~/.gvimrc" },
+    { path = "~/.vim/vimrc" },
+    { path = "~/.vim/gvimrc" },
+    { path = "~/.vim/coc-settings.json" },
+    { path = "~/.vim/after", include = ["**"] },
+    { path = "~/.vim/autoload", include = ["**"] },
+    { path = "~/.vim/colors", include = ["**"] },
+    { path = "~/.vim/compiler", include = ["**"] },
+    { path = "~/.vim/ftdetect", include = ["**"] },
+    { path = "~/.vim/ftplugin", include = ["**"] },
+    { path = "~/.vim/indent", include = ["**"] },
+    { path = "~/.vim/keymap", include = ["**"] },
+    { path = "~/.vim/plugin", include = ["**"] },
+    { path = "~/.vim/syntax", include = ["**"] },
+    { path = "~/.vim/spell", include = ["*.add"] },
+    { path = "~/.vim/snippets", include = ["**"] },
+    { path = "~/.vim/UltiSnips", include = ["**"] },
+    { path = "~/.vim/templates", include = ["**"] },
+]
+
+[[item]]
+id = "cli.helix"
+group = "cli"
+name = "Helix"
+description = "Helix 配置 config.toml / languages.toml 与自定义主题（不含 runtime/ 语法文件）"
+files = [
+    { path = "~/.config/helix", include = ["config.toml", "languages.toml", "ignore"] },
+    { path = "~/.config/helix/themes", include = ["*.toml"] },
+]
+
+[[item]]
+id = "cli.nano"
+group = "cli"
+name = "nano"
+description = "nano 配置 .nanorc"
+files = [
+    { path = "~/.nanorc" },
+    { path = "~/.config/nano/nanorc" },
+]
+
+[[item]]
+id = "cli.micro"
+group = "cli"
+name = "micro"
+description = "micro 编辑器配置 settings.json / bindings.json / init.lua 与自定义配色、语法（不含插件目录）"
+files = [
+    { path = "~/.config/micro", include = ["settings.json", "bindings.json", "init.lua"] },
+    { path = "~/.config/micro/colorschemes", include = ["**"] },
+    { path = "~/.config/micro/syntax", include = ["**"] },
+]
+
+# ---------------------------------------------------------------------------
+# File managers
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.yazi"
+group = "cli"
+name = "Yazi"
+description = "Yazi 配置（yazi.toml keymap.toml theme.toml init.lua package.toml）及 plugins、flavors"
+notes = ["如插件/主题由 package.toml 管理，可运行 ya pkg install 同步；若提示内容已被修改，删除对应目录后重试"]
+files = [
+    { path = "~/.config/yazi", include = ["*.toml", "*.lua"] },
+    { path = "~/.config/yazi/plugins", include = ["**"] },
+    # Flavors include preview.png so `ya pkg` content hashes still match.
+    { path = "~/.config/yazi/flavors", include = ["**"], allow_binary = true, max_size_kb = 2048 },
+]
+
+[[item]]
+id = "cli.ranger"
+group = "cli"
+name = "ranger"
+description = "ranger 配置 rc.conf / rifle.conf / scope.sh / commands.py 与自定义配色（不含插件目录）"
+files = [
+    { path = "~/.config/ranger", include = ["rc.conf", "rifle.conf", "scope.sh", "commands.py"] },
+    { path = "~/.config/ranger/colorschemes", include = ["*.py"] },
+]
+
+[[item]]
+id = "cli.lf"
+group = "cli"
+name = "lf"
+description = "lf 配置 lfrc、colors、icons 与预览脚本"
+files = [
+    { path = "~/.config/lf", include = ["lfrc", "colors", "icons", "*.sh"] },
+]
+
+# ---------------------------------------------------------------------------
+# Monitoring & system info
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.btop"
+group = "cli"
+name = "btop"
+description = "btop 配置 btop.conf 与自定义主题"
+files = [
+    { path = "~/.config/btop", include = ["btop.conf", "themes/**"] },
+]
+
+[[item]]
+id = "cli.htop"
+group = "cli"
+name = "htop"
+description = "htop 配置 htoprc"
+files = [
+    { path = "~/.config/htop/htoprc" },
+]
+
+[[item]]
+id = "cli.bottom"
+group = "cli"
+name = "bottom (btm)"
+description = "bottom 配置 bottom.toml"
+files = [
+    { path = "~/Library/Application Support/bottom/bottom.toml" },
+    { path = "~/.config/bottom/bottom.toml" },
+]
+
+[[item]]
+id = "cli.fastfetch"
+group = "cli"
+name = "fastfetch"
+description = "fastfetch 配置 config.jsonc"
+files = [
+    { path = "~/.config/fastfetch", include = ["*.jsonc", "*.json"] },
+]
+
+# ---------------------------------------------------------------------------
+# Search, listing & everyday utilities
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.bat"
+group = "cli"
+name = "bat"
+description = "bat 配置 config 与自定义主题、语法"
+notes = ["如有自定义主题或语法，恢复后运行 bat cache --build"]
+files = [
+    { path = "~/.config/bat", include = ["config", "themes/**", "syntaxes/**"] },
+]
+
+[[item]]
+id = "cli.ripgrep"
+group = "cli"
+name = "ripgrep"
+description = "ripgrep 配置文件（需用 RIPGREP_CONFIG_PATH 指向它）"
+files = [
+    { path = "~/.ripgreprc" },
+    { path = "~/.config/ripgrep", include = ["*"] },
+]
+
+[[item]]
+id = "cli.fd"
+group = "cli"
+name = "fd"
+description = "fd 全局忽略规则"
+files = [
+    { path = "~/.fdignore" },
+    { path = "~/.config/fd/ignore" },
+]
+
+[[item]]
+id = "cli.eza"
+group = "cli"
+name = "eza"
+description = "eza 主题 theme.yml"
+files = [
+    { path = "~/.config/eza", include = ["theme.yml", "theme.yaml"] },
+    { path = "~/Library/Application Support/eza", include = ["theme.yml", "theme.yaml"] },
+]
+
+[[item]]
+id = "cli.fzf"
+group = "cli"
+name = "fzf"
+description = "fzf shell 集成脚本 .fzf.zsh / .fzf.bash 与 ~/.config/fzf"
+files = [
+    { path = "~/.fzf.zsh" },
+    { path = "~/.fzf.bash" },
+    { path = "~/.config/fzf", include = ["*"] },
+]
+
+[[item]]
+id = "cli.tealdeer"
+group = "cli"
+name = "tealdeer (tldr)"
+description = "tealdeer 配置 config.toml（不含页面缓存）"
+files = [
+    { path = "~/Library/Application Support/tealdeer/config.toml" },
+    { path = "~/.config/tealdeer/config.toml" },
+]
+
+[[item]]
+id = "cli.thefuck"
+group = "cli"
+name = "thefuck"
+description = "thefuck 配置 settings.py 与自定义规则"
+files = [
+    { path = "~/.config/thefuck", include = ["settings.py", "rules/*.py"] },
+]
+
+[[item]]
+id = "cli.httpie"
+group = "cli"
+name = "HTTPie"
+description = "HTTPie 配置 config.json（不含会话）"
+files = [
+    { path = "~/.config/httpie/config.json" },
+]
+
+[[item]]
+id = "cli.aria2"
+group = "cli"
+name = "aria2"
+description = "aria2 配置 aria2.conf（含 rpc-secret；不含下载会话）"
+files = [
+    { path = "~/.aria2/aria2.conf" },
+    { path = "~/.config/aria2/aria2.conf" },
+]
+
+[[item]]
+id = "cli.mpv"
+group = "cli"
+name = "mpv"
+description = "mpv 配置 mpv.conf / input.conf 与 scripts、script-opts、shaders（不含 watch_later 播放进度）"
+files = [
+    { path = "~/.config/mpv", include = ["mpv.conf", "input.conf", "fonts.conf"] },
+    { path = "~/.config/mpv/scripts", include = ["**"] },
+    { path = "~/.config/mpv/script-opts", include = ["**"] },
+    { path = "~/.config/mpv/shaders", include = ["**"] },
+]
+
+[[item]]
+id = "cli.k9s"
+group = "cli"
+name = "k9s"
+description = "k9s 配置、别名、插件、快捷键与皮肤（不含集群状态；kubeconfig 不会备份）"
+files = [
+    { path = "~/Library/Application Support/k9s", include = ["config.yaml", "aliases.yaml", "plugins.yaml", "hotkeys.yaml", "views.yaml"] },
+    { path = "~/Library/Application Support/k9s/skins", include = ["*.yaml"] },
+    { path = "~/.config/k9s", include = ["config.yaml", "aliases.yaml", "plugins.yaml", "hotkeys.yaml", "views.yaml"] },
+    { path = "~/.config/k9s/skins", include = ["*.yaml"] },
+]
+
+[[item]]
+id = "cli.lazydocker"
+group = "cli"
+name = "lazydocker"
+description = "lazydocker 配置 config.yml"
+files = [
+    { path = "~/Library/Application Support/jesseduffield/lazydocker/config.yml" },
+    { path = "~/.config/lazydocker/config.yml" },
+]
+
+[[item]]
+id = "cli.mole"
+group = "cli"
+name = "Mole"
+description = "Mole 清理白名单与 purge 扫描目录（不含清理预览、日志与安装记录）"
+files = [
+    { path = "~/.config/mole/whitelist" },
+    { path = "~/.config/mole/whitelist_optimize" },
+    { path = "~/.config/mole/whitelist_checks" },
+    { path = "~/.config/mole/purge_paths" },
+]
+
+# ---------------------------------------------------------------------------
+# AI coding CLIs
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.claude-code"
+group = "cli"
+name = "Claude Code"
+description = "Claude Code 全局设置 settings.json、CLAUDE.md、快捷键与自定义命令/子代理/技能/输出风格/hooks（不含会话、项目记录、插件缓存与登录凭据）"
+notes = ["恢复后需重新登录 Claude Code；插件未备份，可按 settings.json 中的 enabledPlugins 用 /plugin 重新安装"]
+files = [
+    { path = "~/.claude/settings.json" },
+    { path = "~/.claude/CLAUDE.md" },
+    { path = "~/.claude/keybindings.json" },
+    { path = "~/.claude/statusline.sh" },
+    { path = "~/.claude/statusline-command.sh" },
+    { path = "~/.claude/commands", include = ["**"] },
+    { path = "~/.claude/agents", include = ["**"] },
+    { path = "~/.claude/skills", include = ["**"] },
+    { path = "~/.claude/output-styles", include = ["**"] },
+    { path = "~/.claude/hooks", include = ["**"] },
+]
+
+[[item]]
+id = "cli.codex"
+group = "cli"
+name = "Codex CLI"
+description = "Codex 配置 config.toml、AGENTS.md、hooks、自定义 prompts、命令授权规则与技能（不含 auth.json、会话与历史）"
+notes = ["恢复后运行 codex login 重新登录"]
+files = [
+    { path = "~/.codex/config.toml" },
+    { path = "~/.codex/AGENTS.md" },
+    { path = "~/.codex/hooks.json" },
+    # Hook script installed by herdr and referenced from hooks.json.
+    { path = "~/.codex/herdr-agent-state.sh" },
+    { path = "~/.codex/prompts", include = ["**"] },
+    { path = "~/.codex/rules", include = ["*.rules"] },
+    # `.system` holds skills bundled with Codex itself.
+    { path = "~/.codex/skills", include = ["**"], exclude = [".system/**"] },
+]
+
+[[item]]
+id = "cli.gemini"
+group = "cli"
+name = "Gemini CLI"
+description = "Gemini CLI 设置 settings.json、GEMINI.md、自定义命令与策略（不含 oauth_creds.json 等登录信息）"
+notes = ["恢复后运行 gemini 重新登录"]
+files = [
+    { path = "~/.gemini/settings.json" },
+    { path = "~/.gemini/GEMINI.md" },
+    { path = "~/.gemini/commands", include = ["**"] },
+    { path = "~/.gemini/policies", include = ["*.toml"] },
+]
+
+[[item]]
+id = "cli.antigravity"
+group = "cli"
+name = "Antigravity"
+description = "Google Antigravity 代理配置（~/.gemini 下的 MCP、hooks 与技能；不含对话、账号与缓存）"
+files = [
+    { path = "~/.gemini/config/mcp_config.json" },
+    { path = "~/.gemini/config/hooks.json" },
+    { path = "~/.gemini/config/skills", include = ["**"] },
+    { path = "~/.gemini/antigravity/mcp_config.json" },
+    { path = "~/.gemini/antigravity-cli/settings.json" },
+]
+
+[[item]]
+id = "cli.opencode"
+group = "cli"
+name = "OpenCode"
+description = "OpenCode 配置 opencode.json、AGENTS.md 与自定义 agent/命令/插件/主题/技能（不含 service.json 密码与数据目录）"
+files = [
+    { path = "~/.config/opencode", include = ["opencode.json", "opencode.jsonc", "config.json", "tui.json", "tui.jsonc", "AGENTS.md", "package.json"] },
+    { path = "~/.config/opencode/agent", include = ["**"] },
+    { path = "~/.config/opencode/agents", include = ["**"] },
+    { path = "~/.config/opencode/command", include = ["**"] },
+    { path = "~/.config/opencode/commands", include = ["**"] },
+    { path = "~/.config/opencode/mode", include = ["**"] },
+    { path = "~/.config/opencode/modes", include = ["**"] },
+    { path = "~/.config/opencode/plugin", include = ["**"] },
+    { path = "~/.config/opencode/plugins", include = ["**"] },
+    { path = "~/.config/opencode/tool", include = ["**"] },
+    { path = "~/.config/opencode/tools", include = ["**"] },
+    { path = "~/.config/opencode/themes", include = ["**"] },
+    { path = "~/.config/opencode/skills", include = ["**"] },
+]
+
+[[item]]
+id = "cli.qwen-code"
+group = "cli"
+name = "Qwen Code"
+description = "Qwen Code 设置 settings.json、QWEN.md、自定义命令与子代理（不含 oauth 凭据）"
+files = [
+    { path = "~/.qwen/settings.json" },
+    { path = "~/.qwen/QWEN.md" },
+    { path = "~/.qwen/commands", include = ["**"] },
+    { path = "~/.qwen/agents", include = ["**"] },
+]
+
+[[item]]
+id = "cli.aider"
+group = "cli"
+name = "Aider"
+description = "Aider 全局配置 .aider.conf.yml 与模型设置"
+files = [
+    { path = "~/.aider.conf.yml" },
+    { path = "~/.aider.model.settings.yml" },
+    { path = "~/.aider.model.metadata.json" },
+]
+
+[[item]]
+id = "cli.crush"
+group = "cli"
+name = "Crush"
+description = "Crush 全局配置 crush.json"
+files = [
+    { path = "~/.config/crush/crush.json" },
+]
+
+[[item]]
+id = "cli.goose"
+group = "cli"
+name = "Goose"
+description = "Goose 配置 config.yaml 与 .goosehints（secrets.yaml 不会备份）"
+files = [
+    { path = "~/.config/goose", include = ["config.yaml", ".goosehints"] },
+]
+
+[[item]]
+id = "cli.copilot-cli"
+group = "cli"
+name = "GitHub Copilot CLI"
+description = "Copilot CLI 的 MCP 配置与自定义代理（含登录信息的 config.json 不会备份）"
+files = [
+    { path = "~/.copilot/mcp-config.json" },
+    { path = "~/.copilot/agents", include = ["**"] },
+]
+
+[[item]]
+id = "cli.amp"
+group = "cli"
+name = "Amp"
+description = "Amp CLI 设置 settings.json"
+files = [
+    { path = "~/.config/amp/settings.json" },
+    { path = "~/.config/amp/settings.jsonc" },
+]
+
+[[item]]
+id = "cli.grok"
+group = "cli"
+name = "Grok CLI"
+description = "Grok CLI 配置 config.toml 与 hooks（不含登录信息、会话与记忆）"
+files = [
+    { path = "~/.grok/config.toml" },
+    { path = "~/.grok/hooks", include = ["**"] },
+]
+
+[[item]]
+id = "cli.kimi-code"
+group = "cli"
+name = "Kimi Code"
+description = "Kimi Code 配置 config.toml 与 tui.toml（不含凭据与会话）"
+files = [
+    { path = "~/.kimi-code/config.toml" },
+    { path = "~/.kimi-code/tui.toml" },
+]
+
+[[item]]
+id = "cli.amazon-q"
+group = "cli"
+name = "Amazon Q / Kiro CLI"
+description = "Amazon Q / Kiro CLI 设置 settings.json（不含历史与数据库）"
+files = [
+    { path = "~/Library/Application Support/amazon-q/settings.json" },
+    { path = "~/Library/Application Support/kiro-cli/settings.json" },
+]
+
+[[item]]
+id = "cli.mastracode"
+group = "cli"
+name = "Mastra Code"
+description = "Mastra Code 设置 settings.json（不含数据库与登录信息）"
+files = [
+    { path = "~/Library/Application Support/mastracode/settings.json" },
+]
+
+[[item]]
+id = "cli.agent-skills"
+group = "cli"
+name = "通用 Agent 技能"
+description = "~/.agents/skills 下的技能及 skills 安装记录 .skill-lock.json（多个 AI 工具共享）"
+files = [
+    { path = "~/.agents/.skill-lock.json" },
+    { path = "~/.agents/skills", include = ["**"] },
+]
+
+# ---------------------------------------------------------------------------
+# Other tools found in ~/.config
+# ---------------------------------------------------------------------------
+
+[[item]]
+id = "cli.herdr"
+group = "cli"
+name = "herdr"
+description = "herdr 配置 config.toml（不含会话快照、插件与日志）"
+files = [
+    { path = "~/.config/herdr/config.toml" },
+]
+
+[[item]]
+id = "cli.codexbar"
+group = "cli"
+name = "CodexBar"
+description = "CodexBar 服务商配置 config.json（含账号令牌）"
+default = false
+files = [
+    { path = "~/.codexbar/config.json" },
+]
+
+[[item]]
+id = "cli.llmfit"
+group = "cli"
+name = "llmfit"
+description = "llmfit 主题设置"
+files = [
+    { path = "~/.config/llmfit/theme" },
+]
+
+[[item]]
+id = "cli.marimo"
+group = "cli"
+name = "marimo"
+description = "marimo 用户配置 marimo.toml"
+files = [
+    { path = "~/.config/marimo/marimo.toml" },
+    { path = "~/.marimo.toml" },
+]
+
+[[item]]
+id = "cli.apple-ship"
+group = "cli"
+name = "apple-ship"
+description = "apple-ship 账号配置 config.toml（不含 deploy-keys 私钥）"
+default = false
+files = [
+    { path = "~/.config/apple-ship/config.toml" },
+]
+
+[[item]]
+id = "cli.billion-context"
+group = "cli"
+name = "billion-context"
+description = "billion-context 配置 billion-context.json"
+default = false
+files = [
+    { path = "~/.config/billion-context/billion-context.json" },
+]
+
+[[item]]
+id = "cli.mailcap"
+group = "cli"
+name = "MIME 映射"
+description = "终端程序（mutt、w3m 等）使用的 .mailcap 与 .mime.types"
+default = false
+files = [
+    { path = "~/.mailcap" },
+    { path = "~/.mime.types" },
+]
+
+# --- Window managers, hotkey daemons & keyboard remapping -------------------
+
+[[item]]
+id = "cli.karabiner"
+group = "cli"
+name = "Karabiner-Elements"
+description = "按键改键规则 karabiner.json 与复杂规则（不含自动备份目录）"
+files = [
+    { path = "~/.config/karabiner", include = ["karabiner.json", "assets/complex_modifications/*.json"] },
+]
+
+[[item]]
+id = "cli.hammerspoon"
+group = "cli"
+name = "Hammerspoon"
+description = "init.lua 与自定义 Lua 模块（Spoons 插件需重新安装）"
+files = [
+    { path = "~/.hammerspoon", include = ["*.lua", "**/*.lua"], exclude = ["Spoons/**"] },
+]
+
+[[item]]
+id = "cli.aerospace"
+group = "cli"
+name = "AeroSpace"
+description = "平铺窗口管理器配置 aerospace.toml"
+files = [
+    { path = "~/.aerospace.toml" },
+    { path = "~/.config/aerospace/aerospace.toml" },
+]
+
+[[item]]
+id = "cli.yabai"
+group = "cli"
+name = "yabai"
+description = "yabai 窗口管理器配置 yabairc"
+files = [
+    { path = "~/.yabairc" },
+    { path = "~/.config/yabai/yabairc" },
+]
+
+[[item]]
+id = "cli.skhd"
+group = "cli"
+name = "skhd"
+description = "skhd 全局快捷键配置 skhdrc"
+files = [
+    { path = "~/.skhdrc" },
+    { path = "~/.config/skhd/skhdrc" },
+]
+
+[[item]]
+id = "cli.sketchybar"
+group = "cli"
+name = "SketchyBar"
+description = "SketchyBar 菜单栏配置与插件脚本"
+files = [
+    { path = "~/.config/sketchybar", include = ["sketchybarrc", "*.sh", "*.lua", "plugins/**", "items/**", "helpers/**"], exclude = ["helpers/**/bin/**"] },
+]
+
+[[item]]
+id = "cli.borders"
+group = "cli"
+name = "JankyBorders"
+description = "窗口边框工具 borders 的 bordersrc"
+files = [
+    { path = "~/.config/borders/bordersrc" },
+]
