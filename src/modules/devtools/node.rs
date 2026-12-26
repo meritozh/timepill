@@ -71,21 +71,21 @@ const NPM: Manager = Manager {
     program: "npm",
     add: &["install", "-g"],
     builtin: &["npm", "corepack"],
-    install_hint: "先安装 Node.js（例如 mise use -g node@lts 或 brew install node）",
+    install_hint: "install Node.js first (e.g. `mise use -g node@lts` or `brew install node`)",
 };
 
 const PNPM: Manager = Manager {
     program: "pnpm",
     add: &["add", "-g"],
     builtin: &["pnpm", "@pnpm/exe"],
-    install_hint: "先安装 pnpm（例如 mise use -g pnpm 或 brew install pnpm）",
+    install_hint: "install pnpm first (e.g. `mise use -g pnpm` or `brew install pnpm`)",
 };
 
 const BUN: Manager = Manager {
     program: "bun",
     add: &["add", "-g"],
     builtin: &["bun"],
-    install_hint: "先安装 Bun（例如 brew install oven-sh/bun/bun）",
+    install_hint: "install Bun first (e.g. `brew install oven-sh/bun/bun`)",
 };
 
 /// The package manager executable a restore runs.
@@ -512,9 +512,9 @@ fn npm_program(cx: &mut RestoreCx, mise: bool) -> Program {
         return Program { path, prepend };
     }
     if cx.can_mutate() {
-        cx.warn("备份时 npm 全局包安装在 mise 管理的 Node.js 中，但找不到 mise 的 npm（mise which npm 失败），将使用 PATH 中的 npm");
+        cx.warn("npm global packages were backed up from a mise-managed Node.js, but mise's npm was not found (`mise which npm` failed); falling back to npm on PATH");
     } else {
-        cx.note("备份时 npm 全局包安装在 mise 管理的 Node.js 中，恢复时将使用 mise 的 npm（需 mise 已安装 Node.js）");
+        cx.note("npm global packages were backed up from a mise-managed Node.js; restore will use mise's npm (requires Node.js installed via mise)");
     }
     plain
 }
@@ -525,13 +525,16 @@ fn names(pkgs: &[NodePkg]) -> Vec<&str> {
 
 fn detection(pkgs: Option<Vec<NodePkg>>, mgr: &Manager, available: bool) -> Detection {
     match pkgs {
-        Some(p) if !p.is_empty() => Detection::found(format!(
-            "{} 个全局包（{}）",
-            p.len(),
-            preview(&names(&p), 3)
-        )),
+        Some(p) if !p.is_empty() => {
+            let n = p.len();
+            Detection::found(format!(
+                "{n} global {} ({})",
+                if n == 1 { "package" } else { "packages" },
+                preview(&names(&p), 3)
+            ))
+        }
         _ if available => {
-            Detection::missing_because(format!("已安装 {}，但没有全局包", mgr.program))
+            Detection::missing_because(format!("{} installed, no global packages", mgr.program))
         }
         _ => Detection::missing(),
     }
@@ -541,7 +544,12 @@ fn write_packages(cx: &mut BackupCx, pkgs: Vec<NodePkg>, mise: bool) -> Result<O
     if pkgs.is_empty() {
         return Ok(None);
     }
-    let summary = format!("{} 个全局包（{}）", pkgs.len(), preview(&names(&pkgs), 4));
+    let n = pkgs.len();
+    let summary = format!(
+        "{n} global {} ({})",
+        if n == 1 { "package" } else { "packages" },
+        preview(&names(&pkgs), 4)
+    );
     cx.write_json(
         ARTIFACT,
         &PackageList {
@@ -558,14 +566,17 @@ fn listing_failed(cx: &mut RestoreCx, mgr: &Manager, listing: &str, wanted: &[No
     let mut specs = Vec::new();
     for p in wanted {
         if redacted(p.install_spec()) {
-            cx.manual(format!("{} 的来源地址含已脱敏的凭据，请手动安装", p.name));
+            cx.manual(format!(
+                "{} source URL contained redacted credentials; install manually",
+                p.name
+            ));
         } else {
             specs.push(p.install_spec());
         }
     }
     if !specs.is_empty() {
         cx.manual(format!(
-            "无法读取已安装的全局包（{listing} 失败），已跳过安装，请检查后执行: {}",
+            "Failed to list installed global packages ({listing} failed); skipped install. Check and run: {}",
             mgr.command_line(&specs)
         ));
     }
@@ -584,9 +595,12 @@ fn install_missing(
     let mut missing = Vec::new();
     for p in wanted {
         if installed.contains(&p.name) {
-            cx.skipped(format!("{} 已安装", p.name));
+            cx.skipped(format!("{} already installed", p.name));
         } else if redacted(p.install_spec()) {
-            cx.manual(format!("{} 的来源地址含已脱敏的凭据，请手动安装", p.name));
+            cx.manual(format!(
+                "{} source URL contained redacted credentials; install manually",
+                p.name
+            ));
         } else {
             missing.push(p);
         }
@@ -598,7 +612,7 @@ fn install_missing(
         if cx.can_mutate() {
             let specs: Vec<&str> = missing.iter().map(|p| p.install_spec()).collect();
             cx.manual(format!(
-                "未找到 {}：{}，然后执行: {}",
+                "{} not found: {}, then run: {}",
                 mgr.program,
                 mgr.install_hint,
                 mgr.command_line(&specs)
@@ -606,7 +620,7 @@ fn install_missing(
             return Ok(Vec::new());
         }
         cx.note(format!(
-            "当前未安装 {}，以下安装需在其就绪后执行",
+            "{} is not installed yet; the following installs require it first",
             mgr.program
         ));
     }
@@ -657,11 +671,11 @@ impl Item for Npm {
     }
 
     fn name(&self) -> &str {
-        "npm 全局包"
+        "npm Global Packages"
     }
 
     fn description(&self) -> &str {
-        "npm install -g 安装的包与 ~/.npmrc（含其中的令牌）"
+        "Packages installed with `npm install -g` and ~/.npmrc (including auth tokens)"
     }
 
     fn detect(&self, env: &Env) -> Detection {
@@ -677,7 +691,7 @@ impl Item for Npm {
         let pkgs = match npm_globals(cx.env, QUERY_TIMEOUT) {
             Some(p) => p,
             None if cx.env.has("npm") => {
-                cx.warn("npm ls -g 读取失败，未记录全局包");
+                cx.warn("`npm ls -g` failed; global packages not recorded");
                 Vec::new()
             }
             None => Vec::new(),
@@ -688,7 +702,7 @@ impl Item for Npm {
             parts.push(".npmrc".to_string());
         }
         if !parts.is_empty() {
-            cx.summary(parts.join("，"));
+            cx.summary(parts.join(", "));
         }
         Ok(())
     }
@@ -733,11 +747,11 @@ impl Item for Pnpm {
     }
 
     fn name(&self) -> &str {
-        "pnpm 全局包"
+        "pnpm Global Packages"
     }
 
     fn description(&self) -> &str {
-        "pnpm add -g 安装的包"
+        "Packages installed with `pnpm add -g`"
     }
 
     fn detect(&self, env: &Env) -> Detection {
@@ -748,7 +762,7 @@ impl Item for Pnpm {
         let pkgs = match pnpm_globals(cx.env, QUERY_TIMEOUT) {
             Some(p) => p,
             None if cx.env.has("pnpm") => {
-                cx.warn("pnpm ls -g 读取失败，未记录全局包");
+                cx.warn("`pnpm ls -g` failed; global packages not recorded");
                 Vec::new()
             }
             None => Vec::new(),
@@ -798,11 +812,11 @@ impl Item for Pnpm {
                     || text.contains("pnpm setup")
                 {
                     for p in wanted.iter().filter(|p| installed.contains(&p.name)) {
-                        cx.skipped(format!("{} 已安装", p.name));
+                        cx.skipped(format!("{} already installed", p.name));
                     }
                     let specs: Vec<&str> = pending.iter().map(|p| p.install_spec()).collect();
                     cx.manual(format!(
-                        "pnpm 的全局 bin 目录不在 PATH 中（{}）：先运行 pnpm setup 并重新打开终端，然后执行: {}",
+                        "pnpm global bin directory is not in PATH ({}): run `pnpm setup`, open a new terminal, then run: {}",
                         pnpm_error(&text),
                         PNPM.command_line(&specs)
                     ));
@@ -821,7 +835,7 @@ impl Item for Pnpm {
         if !failed.is_empty() {
             let specs: Vec<&str> = failed.iter().map(String::as_str).collect();
             cx.manual(format!(
-                "pnpm 全局安装失败：若提示 PNPM_HOME 或全局 bin 目录问题，先运行 pnpm setup 并重新打开终端，再执行: {}",
+                "pnpm global install failed: if it reported a PNPM_HOME or global bin directory error, run `pnpm setup`, open a new terminal, then run: {}",
                 PNPM.command_line(&specs)
             ));
         }
@@ -845,11 +859,11 @@ impl Item for Bun {
     }
 
     fn name(&self) -> &str {
-        "Bun 全局包"
+        "Bun Global Packages"
     }
 
     fn description(&self) -> &str {
-        "bun add -g 安装的包"
+        "Packages installed with `bun add -g`"
     }
 
     fn detect(&self, env: &Env) -> Detection {
@@ -873,7 +887,7 @@ impl Item for Bun {
         let installed = match bun_installed(cx.env) {
             Some(names) => names,
             None if available => {
-                listing_failed(cx, &BUN, "读取 ~/.bun/install/global/package.json", &wanted);
+                listing_failed(cx, &BUN, "reading ~/.bun/install/global/package.json", &wanted);
                 return Ok(());
             }
             None => BTreeSet::new(),
@@ -1087,7 +1101,7 @@ mod tests {
         let record = testing::backup(&Npm, &env, snap.path()).unwrap();
         assert_eq!(
             record.summary,
-            "3 个全局包（@scope/fake-tool、fake-cli、git-pkg），.npmrc"
+            "3 global packages (@scope/fake-tool, fake-cli, git-pkg), .npmrc"
         );
         let stored = fs::read_to_string(snap.path().join("home/.npmrc")).unwrap();
         assert!(!stored.contains("npm_abcdef"));
@@ -1121,7 +1135,7 @@ mod tests {
             report
                 .skipped
                 .iter()
-                .filter(|s| s.ends_with("已安装"))
+                .filter(|s| s.ends_with("already installed"))
                 .count(),
             1
         );
@@ -1175,7 +1189,7 @@ mod tests {
         assert!(runner.interactive_calls().is_empty());
         assert_eq!(report.manual.len(), 1);
         assert!(report.manual[0].contains("pnpm setup"));
-        assert!(report.manual[0].contains("（The configured global bin directory \"/Users/someone/Library/pnpm/bin\" is not in PATH）"), "{}", report.manual[0]);
+        assert!(report.manual[0].contains("(The configured global bin directory \"/Users/someone/Library/pnpm/bin\" is not in PATH)"), "{}", report.manual[0]);
         assert!(
             report.manual[0].ends_with("pnpm add -g fake-server"),
             "{}",
@@ -1222,7 +1236,7 @@ mod tests {
         assert!(Bun.detect(&env).present);
         let snap = tempfile::tempdir().unwrap();
         let record = testing::backup(&Bun, &env, snap.path()).unwrap();
-        assert_eq!(record.summary, "2 个全局包（fake-cli、gh）");
+        assert_eq!(record.summary, "2 global packages (fake-cli, gh)");
 
         // Restore into an empty sandbox home: planned, nothing executed.
         let target = tempfile::tempdir().unwrap();
@@ -1231,8 +1245,8 @@ mod tests {
         assert_eq!(
             report.planned,
             vec![
-                "运行 bun add -g fake-cli",
-                "运行 bun add -g github:example/gh"
+                "Run bun add -g fake-cli",
+                "Run bun add -g github:example/gh"
             ]
         );
         assert!(runner.interactive_calls().is_empty());
@@ -1333,7 +1347,7 @@ mod tests {
         }
         assert!(!runner.calls().iter().any(|c| c.starts_with("npm ")));
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
-        assert_eq!(report.skipped, vec!["fake-cli 已安装"]);
+        assert_eq!(report.skipped, vec!["fake-cli already installed"]);
     }
 
     #[test]
@@ -1441,7 +1455,7 @@ mod tests {
         let report = testing::restore(&Npm, &env, snap.path(), &record, false).unwrap();
         assert_eq!(report.manual.len(), 1, "{:?}", report.manual);
         assert!(
-            report.manual[0].contains("npm ls -g 失败"),
+            report.manual[0].contains("npm ls -g failed"),
             "{}",
             report.manual[0]
         );
@@ -1455,7 +1469,7 @@ mod tests {
 
         let report = testing::restore(&Pnpm, &env, snap.path(), &record, false).unwrap();
         assert_eq!(report.manual.len(), 1, "{:?}", report.manual);
-        assert!(report.manual[0].contains("pnpm ls -g 失败"));
+        assert!(report.manual[0].contains("pnpm ls -g failed"));
 
         // bun: an unreadable global package.json is a failure, a missing one is not.
         let file = home.path().join(".bun/install/global/package.json");
@@ -1463,7 +1477,7 @@ mod tests {
         fs::write(&file, "{ broken").unwrap();
         let report = testing::restore(&Bun, &env, snap.path(), &record, false).unwrap();
         assert_eq!(report.manual.len(), 1, "{:?}", report.manual);
-        assert!(report.manual[0].starts_with("无法读取已安装的全局包"));
+        assert!(report.manual[0].starts_with("Failed to list installed global packages"));
         assert!(
             runner.interactive_calls().is_empty(),
             "{:?}",

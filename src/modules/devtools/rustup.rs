@@ -235,7 +235,7 @@ pub(super) fn detect_custom_cargo(env: &Env) -> Option<CustomCargo> {
         )
         .map(|s| first_line(&s))
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "未知版本".to_string());
+        .unwrap_or_else(|| "unknown version".to_string());
     let url = URL_RE
         .find(&version)
         .map(|m| m.as_str().trim_end_matches(['.', ')']).to_string());
@@ -252,11 +252,11 @@ impl Item for Rustup {
     }
 
     fn name(&self) -> &str {
-        "Rust 工具链 (rustup)"
+        "Rust Toolchains (rustup)"
     }
 
     fn description(&self) -> &str {
-        "rustup 工具链、默认工具链、组件与编译目标"
+        "rustup toolchains, default toolchain, components, and compilation targets"
     }
 
     fn detect(&self, env: &Env) -> Detection {
@@ -272,9 +272,12 @@ impl Item for Rustup {
             })
             .unwrap_or(0);
         if count > 0 {
-            Detection::found(format!("{count} 个工具链"))
+            Detection::found(format!(
+                "{count} {}",
+                if count == 1 { "toolchain" } else { "toolchains" }
+            ))
         } else if find_rustup(env).is_some() {
-            Detection::missing_because("已安装 rustup，但没有工具链")
+            Detection::missing_because("rustup installed, no toolchains")
         } else {
             Detection::missing()
         }
@@ -292,13 +295,13 @@ impl Item for Rustup {
         ) {
             Ok(o) => o,
             Err(e) => {
-                cx.warn(format!("无法运行 rustup: {e:#}"));
+                cx.warn(format!("Failed to run rustup: {e:#}"));
                 return Ok(());
             }
         };
         if !list.success() {
             cx.warn(format!(
-                "rustup toolchain list 失败: {}",
+                "`rustup toolchain list` failed: {}",
                 first_line(&list.stderr)
             ));
             return Ok(());
@@ -369,7 +372,7 @@ impl Item for Rustup {
                 .map(|o| parse_targets(&o.stdout, &tc_host));
             if components.is_none() || targets.is_none() {
                 cx.warn(format!(
-                    "工具链 {name} 的组件/目标读取失败（可能安装不完整），恢复时按默认配置安装"
+                    "Failed to read components/targets for toolchain {name} (may be incomplete); will restore with default profile"
                 ));
             }
             toolchains.push(Toolchain {
@@ -385,9 +388,13 @@ impl Item for Rustup {
             return Ok(());
         }
 
-        let mut parts = vec![format!("{} 个工具链", toolchains.len())];
+        let nt = toolchains.len();
+        let mut parts = vec![format!(
+            "{nt} {}",
+            if nt == 1 { "toolchain" } else { "toolchains" }
+        )];
         if let Some(d) = &default {
-            parts[0].push_str(&format!("（默认 {}）", toolchain_key(d, &host)));
+            parts[0].push_str(&format!(" (default: {})", toolchain_key(d, &host)));
         }
         let components: usize = toolchains
             .iter()
@@ -395,24 +402,32 @@ impl Item for Rustup {
             .map(Vec::len)
             .sum();
         if components > 0 {
-            parts.push(format!("{components} 个组件"));
+            parts.push(format!(
+                "{components} {}",
+                if components == 1 {
+                    "component"
+                } else {
+                    "components"
+                }
+            ));
         }
         let targets: BTreeSet<&String> = toolchains.iter().flat_map(|t| &t.targets).collect();
         if !targets.is_empty() {
-            parts.push(format!("{} 个编译目标", targets.len()));
+            let n = targets.len();
+            parts.push(format!("{n} {}", if n == 1 { "target" } else { "targets" }));
         }
         let custom = toolchains.iter().filter(|t| t.install.is_none()).count();
         if custom > 0 {
-            parts.push(format!("{custom} 个自定义工具链"));
+            parts.push(format!("{custom} custom"));
         }
         if let Some(cc) = &custom_cargo {
-            parts.push(format!("自定义 cargo（{}）", cc.label()));
+            parts.push(format!("custom cargo ({})", cc.label()));
             cx.note(format!(
-                "~/.cargo/bin/cargo 不是 rustup 代理而是自定义构建（{}），恢复时需手动重新安装",
+                "~/.cargo/bin/cargo is a custom build ({}) rather than a rustup proxy and must be reinstalled manually on restore",
                 cc.version
             ));
         }
-        cx.summary(parts.join("，"));
+        cx.summary(parts.join(", "));
         let state = RustupState {
             host,
             default,
@@ -455,16 +470,18 @@ fn restore_toolchains(cx: &mut RestoreCx, state: &RustupState) -> Result<()> {
         }
         None => {
             if !cx.confirm(
-                "未检测到 rustup，是否通过官方脚本（sh.rustup.rs）安装?",
+                "rustup is not installed. Install it via the official script (sh.rustup.rs)?",
                 true,
             ) {
                 let retry = cx.retry_command(&["devtools.rustup"]);
-                cx.manual(format!("安装 rustup（https://rustup.rs）后运行: {retry}"));
+                cx.manual(format!("Install rustup (https://rustup.rs), then run: {retry}"));
                 return Ok(());
             }
             if !cx.exec(Cmd::new("/bin/sh").args(["-c", INSTALLER]).timeout(None))? {
                 let retry = cx.retry_command(&["devtools.rustup"]);
-                cx.manual(format!("rustup 安装失败：请按 https://rustup.rs 手动安装后运行: {retry}"));
+                cx.manual(format!(
+                    "rustup installation failed: install manually from https://rustup.rs, then run: {retry}"
+                ));
                 return Ok(());
             }
             fresh = true;
@@ -475,7 +492,9 @@ fn restore_toolchains(cx: &mut RestoreCx, state: &RustupState) -> Result<()> {
                 None if !cx.can_mutate() => "rustup".to_string(),
                 None => {
                     let retry = cx.retry_command(&["devtools.rustup"]);
-                    cx.manual(format!("rustup 已安装但未找到可执行文件：打开新终端后运行: {retry}"));
+                    cx.manual(format!(
+                        "rustup was installed but the binary was not found: open a new terminal and run: {retry}"
+                    ));
                     return Ok(());
                 }
             }
@@ -493,13 +512,13 @@ fn restore_toolchains(cx: &mut RestoreCx, state: &RustupState) -> Result<()> {
             Ok(o) if o.success() => parse_toolchain_list(&o.stdout),
             Ok(o) => {
                 cx.warn(format!(
-                    "rustup toolchain list 失败: {}",
+                    "`rustup toolchain list` failed: {}",
                     first_line(&o.stderr)
                 ));
                 Vec::new()
             }
             Err(e) => {
-                cx.warn(format!("无法运行 rustup: {e:#}"));
+                cx.warn(format!("Failed to run rustup: {e:#}"));
                 Vec::new()
             }
         }
@@ -512,15 +531,15 @@ fn restore_toolchains(cx: &mut RestoreCx, state: &RustupState) -> Result<()> {
     for tc in &state.toolchains {
         let Some(spec) = &tc.install else {
             if installed.contains(&tc.name) {
-                cx.skipped(format!("自定义工具链 {} 已存在", tc.name));
+                cx.skipped(format!("Custom toolchain {} already exists", tc.name));
             } else {
                 let from = tc
                     .path
                     .as_deref()
-                    .map(|p| format!("（原链接到 {}）", rehome(cx, p)))
+                    .map(|p| format!(" (previously linked to {})", rehome(cx, p)))
                     .unwrap_or_default();
                 cx.manual(format!(
-                    "自定义工具链 {}{from} 无法自动安装：构建后执行 rustup toolchain link {} <工具链目录>",
+                    "Custom toolchain {}{from} cannot be installed automatically: build it and run `rustup toolchain link {} <toolchain-dir>`",
                     tc.name, tc.name
                 ));
             }
@@ -553,17 +572,17 @@ fn restore_toolchains(cx: &mut RestoreCx, state: &RustupState) -> Result<()> {
         };
         if custom {
             if current.as_deref() == Some(default.as_str()) {
-                cx.skipped(format!("默认工具链已是 {default}"));
+                cx.skipped(format!("Default toolchain is already {default}"));
             } else {
                 cx.manual(format!(
-                    "默认工具链是自定义工具链，链接后执行: rustup default {default}"
+                    "Default toolchain is a custom toolchain; after linking it, run: rustup default {default}"
                 ));
             }
         } else {
             let want = toolchain_key(default, &backup_host);
             let want_key = toolchain_key(&want, &host);
             if current.as_deref().map(|c| toolchain_key(c, &host)) == Some(want_key) {
-                cx.skipped(format!("默认工具链已是 {want}"));
+                cx.skipped(format!("Default toolchain is already {want}"));
             } else {
                 cx.exec(Cmd::new(&rustup).args(["default", want.as_str()]))?;
             }
@@ -623,7 +642,9 @@ fn sync_components(
             }
             _ => {
                 complete = false;
-                cx.warn(format!("无法读取工具链 {spec} 的组件列表，已跳过组件恢复"));
+                cx.warn(format!(
+                    "Failed to list components for toolchain {spec}; skipped component restore"
+                ));
             }
         }
     }
@@ -649,12 +670,14 @@ fn sync_components(
             }
             _ => {
                 complete = false;
-                cx.warn(format!("无法读取工具链 {spec} 的编译目标，已跳过目标恢复"));
+                cx.warn(format!(
+                    "Failed to list targets for toolchain {spec}; skipped target restore"
+                ));
             }
         }
     }
     if complete {
-        cx.skipped(format!("工具链 {spec} 已安装"));
+        cx.skipped(format!("Toolchain {spec} already installed"));
     }
     Ok(())
 }
@@ -670,15 +693,15 @@ fn restore_custom_cargo(cx: &mut RestoreCx, cc: &CustomCargo) {
         )
         .map(|s| first_line(&s));
     if current.as_deref() == Some(cc.version.as_str()) {
-        cx.skipped(format!("自定义 cargo（{}）已就绪", cc.label()));
+        cx.skipped(format!("Custom cargo ({}) is already in place", cc.label()));
         return;
     }
     let how = match &cc.url {
-        Some(u) => format!("请参考 {u} 重新安装"),
-        None => "请手动重新安装".to_string(),
+        Some(u) => format!("reinstall via {u}"),
+        None => "reinstall it manually".to_string(),
     };
     cx.manual(format!(
-        "备份机的 ~/.cargo/bin/cargo 是自定义构建（{}），rustup 不会安装它，{how}",
+        "~/.cargo/bin/cargo on the source Mac was a custom build ({}); rustup does not install it — {how}",
         cc.label()
     ));
 }
@@ -864,7 +887,7 @@ mod tests {
         let record = testing::backup(&Rustup, &env, snap.path()).unwrap();
         assert_eq!(record.artifacts, vec![ARTIFACT]);
         assert!(
-            record.summary.starts_with("3 个工具链（默认 stable）"),
+            record.summary.starts_with("3 toolchains (default: stable)"),
             "{}",
             record.summary
         );

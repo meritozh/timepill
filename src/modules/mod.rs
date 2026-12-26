@@ -76,27 +76,27 @@ impl Group {
 
     pub fn title(self) -> &'static str {
         match self {
-            Group::Homebrew => "Homebrew 软件包",
-            Group::Apps => "应用程序列表",
-            Group::Devtools => "开发工具链与全局包",
-            Group::Shell => "Shell 配置",
-            Group::Cli => "命令行 / TUI 工具配置",
-            Group::Terminals => "终端模拟器配置",
-            Group::Editors => "编辑器配置",
-            Group::Macos => "macOS 系统设置",
+            Group::Homebrew => "Homebrew Packages",
+            Group::Apps => "Applications",
+            Group::Devtools => "Dev Toolchains & Global Packages",
+            Group::Shell => "Shell Config",
+            Group::Cli => "CLI / TUI Tools",
+            Group::Terminals => "Terminal Emulators",
+            Group::Editors => "Editors & IDEs",
+            Group::Macos => "macOS System Settings",
         }
     }
 
     pub fn description(self) -> &'static str {
         match self {
-            Group::Homebrew => "taps 与命令行工具（formula），恢复时用 brew bundle 安装",
-            Group::Apps => "/Applications 中的应用：Homebrew Cask、App Store 与手动安装的应用清单",
-            Group::Devtools => "rustup、cargo、mise、npm/pnpm/bun、uv 等工具链和全局安装的包",
-            Group::Shell => "zsh / bash / fish 配置、提示符（starship 等）",
-            Group::Cli => "git、tmux、neovim、yazi、btop 等命令行与 TUI 工具的配置",
-            Group::Terminals => "Ghostty、iTerm2、WezTerm、Kitty、Alacritty、Terminal.app 等",
-            Group::Editors => "Zed、VS Code、Cursor 等编辑器的设置、快捷键与扩展列表",
-            Group::Macos => "程序坞、访达、键盘、触控板、截屏等系统偏好设置",
+            Group::Homebrew => "Taps and explicitly installed formulae (CLI tools)",
+            Group::Apps => "Apps in /Applications: Homebrew Casks, App Store, and manually installed apps",
+            Group::Devtools => "rustup, cargo, mise, npm/pnpm/bun, uv toolchains and global packages",
+            Group::Shell => "zsh / bash / fish / nushell configs and prompts (Starship, etc.)",
+            Group::Cli => "Configs for git, tmux, neovim, yazi, btop, SSH keys, and CLI/TUI tools",
+            Group::Terminals => "Ghostty, iTerm2, WezTerm, Kitty, Alacritty, Terminal.app, etc.",
+            Group::Editors => "Settings, keybindings, snippets, and extension lists for Zed, VS Code, Cursor, etc.",
+            Group::Macos => "Dock, Finder, keyboard, trackpad, screenshot, and other system preferences",
         }
     }
 }
@@ -120,7 +120,7 @@ impl Detection {
     }
 
     pub fn missing() -> Self {
-        Detection { present: false, summary: "未检测到".to_string() }
+        Detection { present: false, summary: "not detected".to_string() }
     }
 
     pub fn missing_because(reason: impl Into<String>) -> Self {
@@ -177,7 +177,7 @@ pub fn registry(config: Option<&Config>) -> Result<Vec<Box<dyn Item>>> {
     let mut seen = HashSet::new();
     for item in &items {
         if !seen.insert(item.id().to_string()) {
-            bail!("重复的项目 id: {}", item.id());
+            bail!("Duplicate item id: {}", item.id());
         }
     }
     items.sort_by_key(|i| i.group());

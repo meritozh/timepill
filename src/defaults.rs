@@ -37,7 +37,7 @@ pub fn valid_domain(domain: &str) -> bool {
 
 fn check_domain(domain: &str) -> Result<()> {
     if !valid_domain(domain) {
-        bail!("无效的偏好设置域 `{domain}`");
+        bail!("Invalid preference domain `{domain}`");
     }
     Ok(())
 }
@@ -45,7 +45,7 @@ fn check_domain(domain: &str) -> Result<()> {
 /// Mutations are refused in sandbox mode (`--home`), whatever the caller checked.
 fn ensure_mutable(env: &Env, domain: &str) -> Result<()> {
     if env.sandbox {
-        bail!("沙盒模式不会修改系统偏好设置（{domain}）");
+        bail!("Sandbox mode does not modify system preferences ({domain})");
     }
     check_domain(domain)
 }
@@ -60,7 +60,7 @@ pub fn export(env: &Env, domain: &str, current_host: bool) -> Result<Option<Dict
         return Ok(None);
     }
     let value = Value::from_reader_xml(out.stdout.as_bytes())
-        .with_context(|| format!("无法解析 `defaults export {domain}` 的输出"))?;
+        .with_context(|| format!("Failed to parse output of `defaults export {domain}`"))?;
     match value {
         Value::Dictionary(d) if !d.is_empty() => Ok(Some(d)),
         _ => Ok(None),
@@ -94,7 +94,7 @@ pub fn import(env: &Env, domain: &str, current_host: bool, dict: &Dictionary) ->
     let _ = std::fs::remove_file(&tmp);
     let out = result?;
     if !out.success() {
-        bail!("defaults import {domain} 失败: {}", out.stderr.trim());
+        bail!("`defaults import {domain}` failed: {}", out.stderr.trim());
     }
     Ok(())
 }
@@ -109,7 +109,10 @@ pub fn delete_key(env: &Env, domain: &str, current_host: bool, key: &str) -> Res
     }
     match export(env, domain, current_host)? {
         Some(d) if d.contains_key(key) => {
-            bail!("defaults delete {domain} {key} 失败: {}", out.stderr.trim())
+            bail!(
+                "`defaults delete {domain} {key}` failed: {}",
+                out.stderr.trim()
+            )
         }
         _ => Ok(()),
     }
@@ -118,7 +121,7 @@ pub fn delete_key(env: &Env, domain: &str, current_host: bool, key: &str) -> Res
 fn glob_set(patterns: &[String]) -> Result<GlobSet> {
     let mut b = GlobSetBuilder::new();
     for p in patterns {
-        b.add(Glob::new(p).with_context(|| format!("无效的 key glob: {p}"))?);
+        b.add(Glob::new(p).with_context(|| format!("Invalid key glob: {p}"))?);
     }
     Ok(b.build()?)
 }
@@ -304,10 +307,11 @@ pub fn write_plist(path: &Path, dict: &Dictionary) -> Result<()> {
 }
 
 pub fn read_plist(path: &Path) -> Result<Dictionary> {
-    let value = Value::from_file(path).with_context(|| format!("无法读取 {}", path.display()))?;
+    let value =
+        Value::from_file(path).with_context(|| format!("Failed to read {}", path.display()))?;
     match value {
         Value::Dictionary(d) => Ok(d),
-        _ => bail!("{} 不是字典类型的 plist", path.display()),
+        _ => bail!("{} is not a dictionary plist", path.display()),
     }
 }
 

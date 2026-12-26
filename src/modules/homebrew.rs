@@ -102,16 +102,16 @@ impl Item for Formulae {
     }
 
     fn name(&self) -> &str {
-        "Homebrew 命令行工具"
+        "Homebrew CLI Formulae"
     }
 
     fn description(&self) -> &str {
-        "tap 与手动安装的 formula（不含依赖；Cask 属于应用分组）"
+        "Taps and explicitly installed formulae (excluding dependencies; casks are in Applications)"
     }
 
     fn detect(&self, env: &Env) -> Detection {
         if !env.has("brew") {
-            return Detection::missing_because("未安装 Homebrew");
+            return Detection::missing_because("Homebrew not installed");
         }
         let quick = |args: &[&str]| {
             env.query_stdout(brew(args.iter().copied()).timeout(Some(Duration::from_secs(10))))
@@ -123,8 +123,12 @@ impl Item for Formulae {
             .map(|s| non_empty_lines(&s).filter(|t| !is_builtin_tap(t)).count())
             .unwrap_or(0);
         match formulae {
-            Some(n) => Detection::found(format!("{n} 个 formula，{taps} 个 tap")),
-            None => Detection::found("已安装 Homebrew"),
+            Some(n) => Detection::found(format!(
+                "{n} {}, {taps} {}",
+                if n == 1 { "formula" } else { "formulae" },
+                if taps == 1 { "tap" } else { "taps" },
+            )),
+            None => Detection::found("Homebrew installed"),
         }
     }
 
@@ -154,16 +158,16 @@ fn is_builtin_tap(name: &str) -> bool {
     BUILTIN_TAPS.contains(&lower.as_str())
 }
 
-/// "a、b、c 等 12 个" style preview of a long list.
+/// "a, b, c, … (12 total)" style preview of a long list.
 fn preview(names: &[String], max: usize) -> String {
     let mut s = names
         .iter()
         .take(max)
         .cloned()
         .collect::<Vec<_>>()
-        .join("、");
+        .join(", ");
     if names.len() > max {
-        s.push_str(&format!(" 等 {} 个", names.len()));
+        s.push_str(&format!(", … ({} total)", names.len()));
     }
     s
 }
@@ -507,8 +511,8 @@ fn parse_brewfile(text: &str) -> Vec<Entry> {
 }
 
 const BREWFILE_HEADER: &str = "\
-# timepill: Homebrew tap 与手动安装的 formula（不含依赖与 Cask）
-# 恢复: timepill restore --items homebrew.formulae（不要对此文件使用 brew bundle 的 cleanup，它不含 Cask）
+# timepill: Homebrew taps and explicitly installed formulae (excluding dependencies and casks)
+# Restore: timepill restore --items homebrew.formulae (do not run `brew bundle --cleanup` on this file; it excludes casks)
 ";
 
 // ---------------------------------------------------------------------------
@@ -826,10 +830,12 @@ fn backup(cx: &mut BackupCx) -> Result<()> {
                     })
                     .unwrap_or_default(),
             };
-            cx.warn("brew bundle dump 不可用，已根据 brew info 生成 Brewfile（不含 tap 信任设置）");
+            cx.warn("`brew bundle dump` unavailable; generated Brewfile from `brew info` (without tap trust settings)");
             select_entries(&generate_brewfile(&taps, info))
         }
-        (None, None) => bail!("无法读取 Homebrew 安装列表（brew bundle dump 与 brew info 均失败）"),
+        (None, None) => bail!(
+            "Failed to read Homebrew package list (both `brew bundle dump` and `brew info` failed)"
+        ),
     };
     if entries.is_empty() {
         return Ok(());
@@ -853,17 +859,23 @@ fn backup(cx: &mut BackupCx) -> Result<()> {
 
     cx.write_artifact(BREWFILE, &format!("{BREWFILE_HEADER}{body}"))?;
     cx.write_json(STATE_FILE, &state)?;
+    let nf = state.formulae.len();
+    let nt = state.taps.len();
     let mut summary = format!(
-        "{} 个 formula，{} 个 tap",
-        state.formulae.len(),
-        state.taps.len()
+        "{nf} {}, {nt} {}",
+        if nf == 1 { "formula" } else { "formulae" },
+        if nt == 1 { "tap" } else { "taps" },
     );
     let pinned = state.formulae.iter().filter(|f| f.pinned).count();
     if pinned > 0 {
-        summary.push_str(&format!("，{pinned} 个固定版本"));
+        summary.push_str(&format!(", {pinned} pinned"));
     }
     if !state.services.is_empty() {
-        summary.push_str(&format!("，{} 个运行中的服务", state.services.len()));
+        let ns = state.services.len();
+        summary.push_str(&format!(
+            ", {ns} running {}",
+            if ns == 1 { "service" } else { "services" }
+        ));
     }
     cx.summary(summary);
     Ok(())
@@ -1079,7 +1091,7 @@ impl Plan {
             match names.get(e.key().as_str()) {
                 Some(target) => {
                     self.formulae_present
-                        .push(format!("{}（已安装为 {target}）", e.name));
+                        .push(format!("{} (installed as {target})", e.name));
                     if e.pin && !current.is_pinned(target) {
                         self.pin.push((*target).to_string());
                     }
@@ -1281,34 +1293,35 @@ fn shellenv_note() -> String {
         "/usr/local"
     };
     format!(
-        "Homebrew 的 shell 环境（brew shellenv）会随「Shell 配置」分组一起恢复；若未恢复该分组，请在 ~/.zprofile 中加入: eval \"$({prefix}/bin/brew shellenv)\""
+        "Homebrew's shell environment (`brew shellenv`) is restored with the \"Shell Config\" group; if you didn't restore that group, add this to ~/.zprofile: eval \"$({prefix}/bin/brew shellenv)\""
     )
 }
 
 fn restore(cx: &mut RestoreCx) -> Result<()> {
     let Some(text) = cx.read_artifact(BREWFILE)? else {
-        cx.failed("快照中缺少 Brewfile，无法恢复 Homebrew");
+        cx.failed("Missing Brewfile in snapshot; cannot restore Homebrew");
         return Ok(());
     };
     let entries = parse_brewfile(&text);
     let state: State = match cx.read_json(STATE_FILE) {
         Ok(s) => s.unwrap_or_default(),
         Err(e) => {
-            cx.warn(format!("{STATE_FILE} 无法解析，已忽略: {e:#}"));
+            cx.warn(format!("Could not parse {STATE_FILE}; ignored: {e:#}"));
             State::default()
         }
     };
     if entries.is_empty() {
-        cx.skipped("Brewfile 中没有 tap 或 formula");
+        cx.skipped("No taps or formulae in Brewfile");
         return Ok(());
     }
 
     // 1. Homebrew itself.
     let mut has_brew = cx.env.has("brew");
     if !has_brew {
-        if !cx.confirm("未检测到 Homebrew，是否现在安装?", true) {
+        if !cx.confirm("Homebrew is not installed. Install it now?", true) {
             cx.manual(format!(
-                "未安装 Homebrew，已跳过 tap 与 formula 的恢复。请先安装: {MANUAL_INSTALL}，然后运行 {}", cx.retry_command(&[ITEM_ID])
+                "Homebrew not installed; skipped taps and formulae. Install it first: {MANUAL_INSTALL}, then run {}",
+                cx.retry_command(&[ITEM_ID])
             ));
             return Ok(());
         }
@@ -1318,7 +1331,8 @@ fn restore(cx: &mut RestoreCx) -> Result<()> {
         if cx.can_mutate() {
             if !ok || !cx.env.has("brew") {
                 cx.manual(format!(
-                    "Homebrew 安装未完成。请手动安装: {MANUAL_INSTALL}，然后运行 {}", cx.retry_command(&[ITEM_ID])
+                    "Homebrew installation did not finish. Install manually: {MANUAL_INSTALL}, then run {}",
+                    cx.retry_command(&[ITEM_ID])
                 ));
                 return Ok(());
             }
@@ -1334,7 +1348,8 @@ fn restore(cx: &mut RestoreCx) -> Result<()> {
             Some(i) => i,
             None => {
                 cx.manual(format!(
-                    "无法读取已安装的 formula（brew list 失败），为避免重复安装或升级已跳过。请检查 Homebrew（brew doctor）后运行 {}", cx.retry_command(&[ITEM_ID])
+                    "Failed to list installed formulae (`brew list` failed); skipped to avoid reinstalling or upgrading. Check Homebrew (`brew doctor`) and run {}",
+                    cx.retry_command(&[ITEM_ID])
                 ));
                 return Ok(());
             }
@@ -1351,7 +1366,7 @@ fn restore(cx: &mut RestoreCx) -> Result<()> {
         plan.mark_installed(&resolved, &current);
         for name in &unavailable {
             cx.warn(format!(
-                "Homebrew 中找不到 formula {name}（可能已改名或被移除），安装时可能失败"
+                "Formula {name} not found in Homebrew (may have been renamed or removed); installation may fail"
             ));
         }
     }
@@ -1362,7 +1377,7 @@ fn restore(cx: &mut RestoreCx) -> Result<()> {
     if plan.has_work() {
         pins.extend(install_missing(cx, &plan, &unavailable)?);
     } else {
-        cx.skipped("所有 tap 与 formula 均已安装");
+        cx.skipped("All taps and formulae are already installed");
     }
 
     // 4. Pins (installed formulae that lost their pin, newly installed ones).
@@ -1378,33 +1393,35 @@ fn restore(cx: &mut RestoreCx) -> Result<()> {
 fn report_plan(cx: &mut RestoreCx, plan: &Plan, state: &State) {
     if !plan.taps_builtin.is_empty() {
         cx.skipped(format!(
-            "官方 tap 无需单独添加: {}",
-            plan.taps_builtin.join("、")
+            "Built-in taps do not need to be added: {}",
+            plan.taps_builtin.join(", ")
         ));
     }
     if !plan.taps_present.is_empty() {
+        let n = plan.taps_present.len();
         cx.skipped(format!(
-            "{} 个 tap 已存在: {}",
-            plan.taps_present.len(),
-            plan.taps_present.join("、")
+            "{n} {} already tapped: {}",
+            if n == 1 { "tap" } else { "taps" },
+            plan.taps_present.join(", ")
         ));
     }
     if !plan.formulae_present.is_empty() {
+        let n = plan.formulae_present.len();
         cx.skipped(format!(
-            "{} 个 formula 已安装: {}",
-            plan.formulae_present.len(),
+            "{n} {} already installed: {}",
+            if n == 1 { "formula" } else { "formulae" },
             preview(&plan.formulae_present, 30)
         ));
     }
     for tap in &plan.taps_blocked {
         cx.manual(format!(
-            "tap {} 的仓库地址含敏感信息，备份时已脱敏。请手动运行: brew tap {} <仓库地址>",
+            "Tap {} had a remote URL with redacted credentials. Add it manually: brew tap {} <remote-url>",
             tap.name, tap.name
         ));
     }
     if !plan.formulae_blocked.is_empty() {
         cx.manual(format!(
-            "以下 formula 需在上述 tap 添加后手动安装: brew install {}",
+            "Install these formulae after adding the tap(s) above: brew install {}",
             plan.formulae_blocked.join(" ")
         ));
     }
@@ -1415,7 +1432,7 @@ fn report_plan(cx: &mut RestoreCx, plan: &Plan, state: &State) {
             .any(|t| t.private && t.name.eq_ignore_ascii_case(&tap.name))
         {
             cx.note(format!(
-                "tap {} 是私有仓库，添加前需先配置 Git 访问权限（如 gh auth login 或 SSH 密钥）",
+                "Tap {} is a private repository; ensure Git access is configured first (e.g. `gh auth login` or SSH keys)",
                 tap.name
             ));
         }
@@ -1443,17 +1460,23 @@ fn install_missing(cx: &mut RestoreCx, plan: &Plan, unavailable: &[String]) -> R
         .collect();
     let mut lines = Vec::new();
     if !taps.is_empty() {
-        lines.push(format!("添加 {} 个 tap: {}", taps.len(), taps.join("、")));
+        let n = taps.len();
+        lines.push(format!(
+            "Add {n} {}: {}",
+            if n == 1 { "tap" } else { "taps" },
+            taps.join(", ")
+        ));
     }
     if !names.is_empty() {
+        let n = names.len();
         lines.push(format!(
-            "安装 {} 个 formula: {}",
-            names.len(),
+            "Install {n} {}: {}",
+            if n == 1 { "formula" } else { "formulae" },
             preview(&names, 40)
         ));
     }
     if !pinned.is_empty() {
-        lines.push(format!("安装后固定版本（pin）: {}", pinned.join("、")));
+        lines.push(format!("Pin after install: {}", pinned.join(", ")));
     }
     let live = cx.can_mutate();
     for line in lines {
@@ -1555,7 +1578,7 @@ fn install_missing(cx: &mut RestoreCx, plan: &Plan, unavailable: &[String]) -> R
 
     // 4. Verify: find out exactly which taps / formulae are still missing.
     let Some(after) = Installed::query(cx.env, false) else {
-        cx.warn("安装后无法读取 formula 列表（brew list 失败），请用 brew list 确认安装结果");
+        cx.warn("Failed to verify installed formulae (`brew list` failed); check with `brew list`");
         return Ok(formulae.iter().filter(|e| e.pin).map(|e| e.name.clone()).collect());
     };
     let failed_taps: Vec<String> = taps
@@ -1584,28 +1607,31 @@ fn install_missing(cx: &mut RestoreCx, plan: &Plan, unavailable: &[String]) -> R
         .filter(|e| !failed.contains(&e.key()))
         .collect();
     if !added.is_empty() {
+        let n = added.len();
         cx.done(format!(
-            "已添加 {} 个 tap: {}",
-            added.len(),
-            added.join("、")
+            "Added {n} {}: {}",
+            if n == 1 { "tap" } else { "taps" },
+            added.join(", ")
         ));
     }
     if !installed.is_empty() {
         let names: Vec<String> = installed.iter().map(|e| e.name.clone()).collect();
+        let n = names.len();
         cx.done(format!(
-            "已安装 {} 个 formula: {}",
-            names.len(),
+            "Installed {n} {}: {}",
+            if n == 1 { "formula" } else { "formulae" },
             preview(&names, 40)
         ));
     }
     if !failed_taps.is_empty() {
-        cx.failed(format!("以下 tap 未能添加: {}", failed_taps.join("、")));
+        cx.failed(format!("Failed to add taps: {}", failed_taps.join(", ")));
     }
     if !failed.is_empty() {
+        let n = failed.len();
         cx.failed(format!(
-            "以下 {} 个 formula 未能安装: {}（可稍后运行 brew install {} 重试）",
-            failed.len(),
-            failed.join("、"),
+            "Failed to install {n} {}: {} (retry later with `brew install {}`)",
+            if n == 1 { "formula" } else { "formulae" },
+            failed.join(", "),
             failed.join(" ")
         ));
     }
@@ -1648,13 +1674,14 @@ fn report_services(cx: &mut RestoreCx, state: &State, has_brew: bool) {
         })
         .collect();
     if todo.is_empty() {
-        cx.skipped("后台服务均已在运行");
+        cx.skipped("All background services are already running");
         return;
     }
+    let n = todo.len();
     cx.manual(format!(
-        "原机器上有 {} 个 Homebrew 后台服务在运行，timepill 不会自动启动。如需要请运行: {}",
-        todo.len(),
-        todo.join("；")
+        "{n} Homebrew background {} running on the source Mac (timepill never starts services automatically). Start if needed: {}",
+        if n == 1 { "service was" } else { "services were" },
+        todo.join("; ")
     ));
 }
 
@@ -1838,7 +1865,7 @@ vscode "some.extension"
         );
         assert_eq!(
             record.summary,
-            "5 个 formula，2 个 tap，1 个固定版本，2 个运行中的服务"
+            "5 formulae, 2 taps, 1 pinned, 2 running services"
         );
         let brewfile = fs::read_to_string(snap.path().join(BREWFILE)).unwrap();
         assert!(brewfile.starts_with("# timepill"));
@@ -1900,7 +1927,7 @@ vscode "some.extension"
         assert!(brewfile.contains("brew \"jq\", pin: true\n"));
         assert!(brewfile.contains("brew \"fake/tap/gizmo\"\n"));
         assert!(!brewfile.contains("oniguruma"));
-        assert_eq!(record.summary, "3 个 formula，2 个 tap，1 个固定版本");
+        assert_eq!(record.summary, "3 formulae, 2 taps, 1 pinned");
         assert_eq!(record.warnings.len(), 1);
     }
 
@@ -1971,7 +1998,7 @@ vscode "some.extension"
             report
                 .skipped
                 .iter()
-                .any(|s| s.contains("rtx（已安装为 mise）")),
+                .any(|s| s.contains("rtx (installed as mise)")),
             "{:?}",
             report.skipped
         );
@@ -1986,7 +2013,7 @@ vscode "some.extension"
         let failed = report
             .failed
             .iter()
-            .find(|f| f.contains("formula 未能安装"))
+            .find(|f| f.contains("Failed to install"))
             .unwrap();
         assert!(failed.contains("postgresql@16") && failed.contains("fake/tap/gizmo"));
         assert!(!failed.contains("bat") && !failed.contains("rtx"));
@@ -2003,7 +2030,7 @@ vscode "some.extension"
             report
                 .notes
                 .iter()
-                .any(|n| n.contains("acme/tools") && n.contains("私有"))
+                .any(|n| n.contains("acme/tools") && n.contains("private"))
         );
         // Command failures are summarised by the verification, not reported twice.
         assert_eq!(report.failed.len(), 2, "{:?}", report.failed);
@@ -2090,7 +2117,7 @@ vscode "some.extension"
             report
                 .failed
                 .iter()
-                .any(|f| f.starts_with("以下 5 个 formula 未能安装")),
+                .any(|f| f.starts_with("Failed to install 5 formulae")),
             "{:?}",
             report.failed
         );
@@ -2147,7 +2174,7 @@ vscode "some.extension"
             cx.report
                 .done
                 .iter()
-                .any(|d| d.starts_with("已安装 2 个 formula")),
+                .any(|d| d.starts_with("Installed 2 formulae")),
             "{:?}",
             cx.report.done
         );
@@ -2321,7 +2348,7 @@ brew "multi", args: [
         let report = testing::restore(&Formulae, &env, snap.path(), &record, false).unwrap();
         assert!(runner.interactive_calls().is_empty());
         assert!(report.done.is_empty() && report.failed.is_empty() && report.planned.is_empty());
-        assert!(report.skipped.iter().any(|s| s.contains("均已安装")));
+        assert!(report.skipped.iter().any(|s| s.contains("already installed")));
         assert!(
             !runner
                 .calls()
@@ -2353,7 +2380,7 @@ brew "multi", args: [
         let report = testing::restore(&Formulae, &env, snap.path(), &record, false).unwrap();
         assert!(runner.interactive_calls().is_empty(), "{:?}", runner.interactive_calls());
         assert!(
-            report.manual.iter().any(|m| m.contains("brew list 失败")),
+            report.manual.iter().any(|m| m.contains("`brew list` failed")),
             "{:?}",
             report.manual
         );
@@ -2373,7 +2400,7 @@ brew "multi", args: [
         assert!(runner.calls().is_empty(), "{:?}", runner.calls());
         assert!(runner.interactive_calls().is_empty());
         assert!(
-            report.planned[0].starts_with("运行 /bin/bash -c "),
+            report.planned[0].starts_with("Run /bin/bash -c "),
             "{:?}",
             report.planned
         );
@@ -2385,19 +2412,19 @@ brew "multi", args: [
             report
                 .planned
                 .iter()
-                .any(|p| p.starts_with("添加 2 个 tap"))
+                .any(|p| p.starts_with("Add 2 taps"))
         );
         assert!(
             report
                 .planned
                 .iter()
-                .any(|p| p.starts_with("安装 5 个 formula"))
+                .any(|p| p.starts_with("Install 5 formulae"))
         );
         // The plan lists every command a live run would execute.
         let commands: Vec<&str> = report
             .planned
             .iter()
-            .filter_map(|p| p.strip_prefix("运行 brew "))
+            .filter_map(|p| p.strip_prefix("Run brew "))
             .collect();
         assert_eq!(
             commands,
@@ -2437,7 +2464,7 @@ brew "multi", args: [
             report
                 .manual
                 .iter()
-                .any(|m| m.contains("Homebrew 安装未完成"))
+                .any(|m| m.contains("Homebrew installation did not finish"))
         );
         assert!(runner.calls().is_empty());
     }
@@ -2523,9 +2550,9 @@ brew "multi", args: [
         );
         let det = Formulae.detect(&testing::env(home.path(), runner));
         assert!(det.present);
-        assert_eq!(det.summary, "3 个 formula，1 个 tap");
+        assert_eq!(det.summary, "3 formulae, 1 tap");
         let det = Formulae.detect(&testing::env(home.path(), Arc::new(MockRunner::new())));
         assert!(!det.present);
-        assert_eq!(det.summary, "未安装 Homebrew");
+        assert_eq!(det.summary, "Homebrew not installed");
     }
 }

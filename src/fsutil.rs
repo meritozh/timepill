@@ -17,32 +17,34 @@ pub fn is_binary(bytes: &[u8]) -> bool {
 
 /// Create a directory (and parents) readable only by the current user.
 pub fn ensure_private_dir(path: &Path) -> Result<()> {
-    fs::create_dir_all(path).with_context(|| format!("无法创建目录 {}", path.display()))?;
+    fs::create_dir_all(path)
+        .with_context(|| format!("Failed to create directory {}", path.display()))?;
     fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-        .with_context(|| format!("无法设置权限 {}", path.display()))?;
+        .with_context(|| format!("Failed to set permissions on {}", path.display()))?;
     Ok(())
 }
 
 /// Atomically write `bytes` to `path` (write temp file + rename), creating
 /// parent directories. `mode` sets the permission bits when given.
 pub fn write_file(path: &Path, bytes: &[u8], mode: Option<u32>) -> Result<()> {
-    let parent = path.parent().context("路径没有父目录")?;
-    fs::create_dir_all(parent).with_context(|| format!("无法创建目录 {}", parent.display()))?;
+    let parent = path.parent().context("Path has no parent directory")?;
+    fs::create_dir_all(parent)
+        .with_context(|| format!("Failed to create directory {}", parent.display()))?;
     let file_name = path
         .file_name()
-        .context("路径没有文件名")?
+        .context("Path has no file name")?
         .to_string_lossy();
     let tmp = parent.join(format!(".{file_name}.timepill-tmp-{}", std::process::id()));
     {
-        let mut f =
-            fs::File::create(&tmp).with_context(|| format!("无法写入 {}", tmp.display()))?;
+        let mut f = fs::File::create(&tmp)
+            .with_context(|| format!("Failed to write {}", tmp.display()))?;
         f.write_all(bytes)?;
         f.sync_all().ok();
     }
     if let Some(mode) = mode {
         fs::set_permissions(&tmp, fs::Permissions::from_mode(mode & 0o7777))?;
     }
-    fs::rename(&tmp, path).with_context(|| format!("无法写入 {}", path.display()))?;
+    fs::rename(&tmp, path).with_context(|| format!("Failed to write {}", path.display()))?;
     Ok(())
 }
 

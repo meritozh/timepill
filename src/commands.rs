@@ -57,7 +57,7 @@ fn real_home() -> Result<PathBuf> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(std::env::home_dir)
-        .context("无法确定 HOME 目录")
+        .context("Could not determine HOME directory")
 }
 
 pub fn run(cli: Cli) -> Result<()> {
@@ -65,7 +65,8 @@ pub fn run(cli: Cli) -> Result<()> {
     let (home, sandbox) = match &cli.home {
         Some(h) => {
             let abs = std::path::absolute(h)?;
-            std::fs::create_dir_all(&abs).with_context(|| format!("无法创建 {}", abs.display()))?;
+            std::fs::create_dir_all(&abs)
+                .with_context(|| format!("Failed to create {}", abs.display()))?;
             (abs.canonicalize()?, true)
         }
         None => (real_home.clone(), false),
@@ -90,7 +91,7 @@ pub fn run(cli: Cli) -> Result<()> {
     };
     if sandbox {
         ui::warn(&format!(
-            "沙盒模式: HOME = {}（不会执行安装命令或修改系统设置）",
+            "Sandbox mode: HOME = {} (install commands and system setting changes are disabled)",
             env.home.display()
         ));
     }
@@ -100,7 +101,7 @@ pub fn run(cli: Cli) -> Result<()> {
         None => match config {
             None => {
                 let cfg = first_run(&env, &items, &config_path)?;
-                if ui::confirm("现在就执行第一次备份?", true)? {
+                if ui::confirm("Run your first backup now?", true)? {
                     let items = modules::registry(Some(&cfg))?;
                     synced_backup(
                         &env,
@@ -126,7 +127,7 @@ pub fn run(cli: Cli) -> Result<()> {
                         && let Err(e) = c.persist_identity(&config_path)
                     {
                         ui::warn(&format!(
-                            "无法把 machine_id 写入 {}: {e:#}",
+                            "Could not write machine_id to {}: {e:#}",
                             env.display(&config_path)
                         ));
                         c.machine_id.clear();
@@ -170,16 +171,16 @@ pub fn run(cli: Cli) -> Result<()> {
                 let vault = Vault::new(&env, &dir, &url);
                 if !dir.join(".git").exists() && !explicit {
                     ui::warn(&format!(
-                        "{} 还不是仓库 {url} 的克隆；运行 `timepill restore --repo {url}` 先克隆",
+                        "{} is not yet a clone of {url}; run `timepill restore --repo {url}` to clone it first",
                         env.display(&dir)
                     ));
                 } else if args.dry_run && dir.join(".git").exists() {
-                    ui::dim("预演模式：不拉取远程仓库，使用本地已有的快照");
+                    ui::dim("Dry run: skipping remote pull, using existing local snapshots");
                     vault.ensure_clone()?;
                 } else {
                     vault.ensure_clone()?;
                     if let Err(e) = vault.pull() {
-                        ui::warn(&format!("{e:#}（将使用本地已有的快照）"));
+                        ui::warn(&format!("{e:#} (using existing local snapshots)"));
                     }
                 }
                 from = Some(dir);
@@ -205,11 +206,12 @@ pub fn run(cli: Cli) -> Result<()> {
             )
         }
         Some(Command::Sync) => {
-            let cfg = config.context("尚未配置，运行 `timepill init --repo <私有仓库地址>` 开始")?;
+            let cfg = config
+                .context("Not configured yet. Run `timepill init --repo <private-repo-url>` to get started")?;
             let url = cfg
                 .repo
                 .clone()
-                .context("配置中没有 repo（私有 Git 仓库）。运行 `timepill init --repo <地址>` 设置")?;
+                .context("No `repo` (private Git repository) configured. Run `timepill init --repo <url>` to set one")?;
             let vault = Vault::new(&env, &cfg.backup_root(&env.home), &url);
             vault.ensure_clone()?;
             if let Err(e) = vault.pull() {
@@ -217,7 +219,7 @@ pub fn run(cli: Cli) -> Result<()> {
                 ui::warn(&format!("{e:#}"));
             }
             vault.commit_and_push(&format!("timepill: sync ({})", config_label(&cfg)))?;
-            ui::ok("已与私有仓库同步");
+            ui::ok("Synced with private repository");
             Ok(())
         }
         Some(Command::List(args)) => list(
@@ -234,7 +236,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Some(Command::Status) => match config {
             Some(cfg) => status(&env, &cfg, &config_path, &items),
             None => {
-                ui::warn("尚未配置，运行 `timepill init` 开始");
+                ui::warn("Not configured yet. Run `timepill init` to get started");
                 let cfg = Config {
                     groups: Group::ALL.to_vec(),
                     ..Default::default()
@@ -260,15 +262,21 @@ pub fn run(cli: Cli) -> Result<()> {
                 .delete
                 .len();
             let whose = if scope.machine_id.is_some_and(|id| !id.is_empty()) {
-                "本机"
+                " for this Mac"
             } else {
                 ""
+            };
+            let snap_word = if count == 1 { "snapshot" } else { "snapshots" };
+            let keep_word = if args.keep == 1 {
+                "snapshot"
+            } else {
+                "snapshots"
             };
             if count > 0
                 && !args.yes
                 && !ui::confirm(
                     &format!(
-                        "删除 {count} 个旧快照，只保留{whose}最近 {} 个完整快照?",
+                        "Delete {count} old {snap_word} and keep only the latest {} full {keep_word}{whose}?",
                         args.keep
                     ),
                     false,
@@ -307,7 +315,9 @@ fn synced_backup(
     if let Some(v) = &vault {
         v.ensure_clone()?;
         if let Err(e) = v.pull() {
-            ui::warn(&format!("{e:#}（继续备份，推送时会再尝试合并）"));
+            ui::warn(&format!(
+                "{e:#} (continuing backup; will attempt to rebase on push)"
+            ));
         }
     }
     let result = backup::run(env, cfg, items, opts);
@@ -341,10 +351,10 @@ fn config_label(cfg: &Config) -> String {
 fn load_items(config: Option<&Config>, config_path: &Path) -> Result<Vec<Box<dyn Item>>> {
     modules::registry(config).with_context(|| match config {
         Some(c) if !c.custom.is_empty() => format!(
-            "配置文件 {} 中的 [[custom]] 无效（修正后重试，或删除该文件后运行 `timepill init`）",
+            "Invalid [[custom]] entry in {} (fix it and retry, or delete the file and run `timepill init`)",
             config_path.display()
         ),
-        _ => "内置项目目录无效".to_string(),
+        _ => "Invalid built-in item catalog".to_string(),
     })
 }
 
@@ -362,12 +372,14 @@ fn backup_root(env: &Env, cfg: Option<&Config>, from: Option<PathBuf>) -> PathBu
 
 fn first_run(env: &Env, items: &[Box<dyn Item>], config_path: &Path) -> Result<Config> {
     if !ui::is_interactive() {
-        bail!("尚未配置。请在交互式终端运行 `timepill init`，或使用 `timepill init --all --yes`");
+        bail!(
+            "Not configured yet. Run `timepill init` in an interactive terminal, or use `timepill init --all --yes`"
+        );
     }
     let mut cfg = wizard::run(env, items, None)?;
     cfg.ensure_identity(|| backup::hardware_model(env));
     cfg.save(config_path)?;
-    ui::ok(&format!("配置已保存到 {}", env.display(config_path)));
+    ui::ok(&format!("Config saved to {}", env.display(config_path)));
     Ok(cfg)
 }
 
@@ -412,46 +424,51 @@ fn init(
         Vault::new(env, &cfg.backup_root(&env.home), url).ensure_clone()?;
     }
     cfg.ensure_identity(|| backup::hardware_model(env));
-    if !args.yes && ui::is_interactive() && !ui::confirm("保存配置?", true)? {
-        ui::warn("未保存");
+    if !args.yes && ui::is_interactive() && !ui::confirm("Save configuration?", true)? {
+        ui::warn("Not saved");
         return Ok(());
     }
     cfg.save(path)?;
-    ui::ok(&format!("配置已保存到 {}", env.display(path)));
-    ui::dim("运行 `timepill backup` 开始备份，`timepill status` 查看将要备份的内容");
+    ui::ok(&format!("Config saved to {}", env.display(path)));
+    ui::dim("Run `timepill backup` to back up, or `timepill status` to see what will be backed up");
     Ok(())
 }
 
 fn status(env: &Env, cfg: &Config, config_path: &Path, items: &[Box<dyn Item>]) -> Result<()> {
     let root = cfg.backup_root(&env.home);
     let snaps = snapshot::list(&root);
-    ui::title("⏳ timepill 状态");
-    ui::info(&format!("配置文件: {}", env.display(config_path)));
+    ui::title("⏳ timepill status");
+    ui::info(&format!("Config file: {}", env.display(config_path)));
     match &cfg.repo {
-        Some(url) => ui::info(&format!("私有仓库: {url}（备份后自动 commit + push）")),
-        None => ui::info("私有仓库: 未设置（`timepill init --repo <地址>` 开启同步）"),
+        Some(url) => ui::info(&format!("Private repo: {url} (auto commit + push on backup)")),
+        None => ui::info("Private repo: not set (run `timepill init --repo <url>` to enable sync)"),
     }
     ui::info(if cfg.privacy.redact_secrets {
-        "配置中的密钥: 替换为占位符（privacy.redact_secrets = true）"
+        "Secrets in configs: redacted (privacy.redact_secrets = true)"
     } else {
-        "配置中的密钥: 原样保存"
+        "Secrets in configs: stored verbatim"
     });
     if !cfg.machine_label.trim().is_empty() {
         ui::info(&format!(
-            "本机名称: {}（可在配置文件中修改 machine_label）",
+            "Machine label: {} (change `machine_label` in config)",
             cfg.machine_label.trim()
         ));
     }
+    let snap_word = if snaps.len() == 1 {
+        "snapshot"
+    } else {
+        "snapshots"
+    };
     ui::info(&format!(
-        "备份位置: {}（{} 个快照{}）",
+        "Backup dir: {} ({} {snap_word}{})",
         env.display(&root),
         snaps.len(),
         snaps
             .last()
-            .map(|s| format!("，最新 {}", s.name))
+            .map(|s| format!(", latest: {}", s.name))
             .unwrap_or_default()
     ));
-    println!("{}", style("正在检测本机环境…").dim());
+    println!("{}", style("Scanning this Mac…").dim());
     let detections = wizard::detect_all(env, items);
     let id_width = items.iter().map(|i| i.id().len()).max().unwrap_or(20) + 1;
     for g in Group::ALL {
@@ -464,7 +481,7 @@ fn status(env: &Env, cfg: &Config, config_path: &Path, items: &[Box<dyn Item>]) 
         println!(
             "\n{mark} {}{}",
             style(g.title()).bold(),
-            if on { "" } else { "（未启用）" }
+            if on { "" } else { " (disabled)" }
         );
         for (item, det) in items
             .iter()
@@ -486,7 +503,7 @@ fn status(env: &Env, cfg: &Config, config_path: &Path, items: &[Box<dyn Item>]) 
         }
     }
     println!();
-    ui::dim("● 将备份  ○ 已启用但未检测到  × 未启用      调整: timepill init");
+    ui::dim("● will back up  ○ enabled, not detected  × disabled      Configure: timepill init");
     Ok(())
 }
 
@@ -496,14 +513,16 @@ fn list(env: &Env, root: &BackupRoot, this_machine: Option<&str>) -> Result<()> 
         Some(s) => vec![s],
         None => snapshot::list(&root.path),
     };
-    ui::title(&format!("快照目录: {}", env.display(&root.path)));
+    ui::title(&format!("Snapshots in {}", env.display(&root.path)));
     if snaps.is_empty() {
         if root.path.exists() {
             ui::info(
-                "（还没有快照，运行 `timepill backup` 创建；其他位置的备份可用 `timepill list --from <目录>` 查看）",
+                "(No snapshots yet. Run `timepill backup` to create one, or `timepill list --from <dir>` to inspect another location)",
             );
         } else {
-            ui::info("（目录不存在；其他位置的备份可用 `timepill list --from <目录>` 查看）");
+            ui::info(
+                "(Directory does not exist. Use `timepill list --from <dir>` to inspect another location)",
+            );
         }
         return Ok(());
     }
@@ -520,16 +539,17 @@ fn list(env: &Env, root: &BackupRoot, this_machine: Option<&str>) -> Result<()> 
             .manifest
             .message
             .as_deref()
-            .map(|m| format!("  「{m}」"))
+            .map(|m| format!("  \"{m}\""))
             .unwrap_or_default();
         let partial = if s.is_full() {
             String::new()
         } else {
             let groups: Vec<&str> = s.manifest.groups.iter().map(|g| g.key()).collect();
-            format!(" · 部分备份({})", groups.join(","))
+            format!(" · partial({})", groups.join(","))
         };
+        let item_word = if ok == 1 { "item" } else { "items" };
         println!(
-            "  {}  macOS {} · {} · {ok} 项 · {}{partial}{msg}",
+            "  {}  macOS {} · {} · {ok} {item_word} · {}{partial}{msg}",
             style(&s.name).bold(),
             s.manifest.host.macos_version,
             machine_label(&snaps, s, several, this_machine),
@@ -540,7 +560,7 @@ fn list(env: &Env, root: &BackupRoot, this_machine: Option<&str>) -> Result<()> 
         && let Some(pick) = snapshot::default_pick(&snaps, None, this_machine)
     {
         ui::dim(&format!(
-            "默认恢复: {}（最新的完整快照）",
+            "Default restore: {} (latest full snapshot)",
             snaps[pick.chosen].name
         ));
     }
@@ -567,7 +587,7 @@ fn machine_label(
         out.push_str(&format!(" [{}]", host.short_id()));
     }
     if this.is_some_and(|id| id == host.machine_id) {
-        out.push_str("（本机）");
+        out.push_str(" (this Mac)");
     }
     out
 }
@@ -580,29 +600,29 @@ fn show(
 ) -> Result<()> {
     let snap = restore::select_snapshot(env, root, reference, this_machine, false)?;
     let m = &snap.manifest;
-    ui::title(&format!("快照 {}", snap.path.display()));
+    ui::title(&format!("Snapshot {}", snap.path.display()));
     ui::info(&format!(
-        "创建于 {} · timepill {} · macOS {} · {} · {}",
+        "Created {} · timepill {} · macOS {} · {} · {}",
         m.created_at, m.tool_version, m.host.macos_version, m.host.machine, m.host.arch
     ));
     if !m.host.machine_id.is_empty() {
         let own = if this_machine == Some(m.host.machine_id.as_str()) {
-            "（本机）"
+            " (this Mac)"
         } else {
             ""
         };
         ui::info(&format!(
-            "来自: {}{own} · 机器标识 {}",
+            "From: {}{own} · machine ID {}",
             m.host.display_name(),
             m.host.short_id()
         ));
     }
     if m.partial {
         let groups: Vec<&str> = m.groups.iter().map(|g| g.title()).collect();
-        ui::info(&format!("部分备份: 只包含 {}", groups.join("、")));
+        ui::info(&format!("Partial backup: only {}", groups.join(", ")));
     }
     if let Some(msg) = &m.message {
-        ui::info(&format!("备注: {msg}"));
+        ui::info(&format!("Message: {msg}"));
     }
     for g in Group::ALL {
         let records: Vec<_> = m.items.iter().filter(|r| r.group == g).collect();
@@ -614,7 +634,7 @@ fn show(
         for r in records {
             match r.status {
                 ItemStatus::Ok => ui::ok(&format!("{} ({}) — {}", r.name, r.id, r.describe())),
-                ItemStatus::Empty => ui::dim(&format!("· {} ({}) — 未检测到", r.name, r.id)),
+                ItemStatus::Empty => ui::dim(&format!("· {} ({}) — not detected", r.name, r.id)),
                 ItemStatus::Failed => ui::error(&format!(
                     "{} ({}) — {}",
                     r.name,
@@ -634,16 +654,16 @@ fn show(
                 let lines: Vec<String> = f
                     .redactions
                     .iter()
-                    .map(|x| format!("第{}行({})", x.line, x.kind))
+                    .map(|x| format!("line {} ({})", x.line, x.kind))
                     .collect();
-                ui::warn(&format!("脱敏 ~/{}: {}", f.rel, lines.join(", ")));
+                ui::warn(&format!("Redacted ~/{}: {}", f.rel, lines.join(", ")));
             }
             for x in &r.excluded {
-                ui::dim(&format!("排除 ~/{} — {}", x.path, x.reason));
+                ui::dim(&format!("Excluded ~/{} — {}", x.path, x.reason));
             }
             for d in r.defaults.iter().filter(|d| !d.dropped.is_empty()) {
                 ui::dim(&format!(
-                    "过滤 {} 的隐私键: {}",
+                    "Filtered private keys in {}: {}",
                     d.domain,
                     d.dropped.join(", ")
                 ));
@@ -665,12 +685,12 @@ mod tests {
     #[test]
     fn exit_codes() {
         let partial: anyhow::Error = PartialFailure {
-            message: "1 项失败".into(),
+            message: "1 item failed".into(),
         }
         .into();
         assert_eq!(exit_code(&partial), 3);
-        assert_eq!(exit_code(&partial.context("外层")), 3);
-        assert_eq!(exit_code(&anyhow::anyhow!("其他错误")), 1);
+        assert_eq!(exit_code(&partial.context("outer")), 3);
+        assert_eq!(exit_code(&anyhow::anyhow!("other error")), 1);
     }
 
     #[test]

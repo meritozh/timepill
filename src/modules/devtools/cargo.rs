@@ -271,18 +271,21 @@ fn manual_hint(c: &CrateInfo, path: impl Fn(&str) -> String) -> Option<String> {
     let url = c.url.as_deref().unwrap_or("");
     if redacted(url) {
         return Some(format!(
-            "{} 的来源地址含已脱敏的凭据，请手动安装: cargo install {}",
+            "{} source URL contained redacted credentials; install manually: cargo install {}",
             c.name, c.name
         ));
     }
     match c.kind.as_str() {
         "path" => Some(format!(
-            "{} 是从本地路径安装的，请在源码就绪后执行: cargo install --path {}",
+            "{} was installed from a local path; once the source is ready, run: cargo install --path {}",
             c.name,
             path(url)
         )),
         "registry" | "git" => None,
-        _ => Some(format!("{} 的来源无法识别（{url}），请手动安装", c.name)),
+        _ => Some(format!(
+            "Unrecognized source for {} ({url}); install manually",
+            c.name
+        )),
     }
 }
 
@@ -296,18 +299,19 @@ impl Item for Cargo {
     }
 
     fn name(&self) -> &str {
-        "Cargo 全局工具"
+        "Cargo Global Tools"
     }
 
     fn description(&self) -> &str {
-        "cargo install 安装的工具与 ~/.cargo/config.toml"
+        "Tools installed via `cargo install` and ~/.cargo/config.toml"
     }
 
     fn detect(&self, env: &Env) -> Detection {
         if let Some(list) = installed_crates(env, DETECT_TIMEOUT)
             && !list.is_empty()
         {
-            return Detection::found(format!("{} 个工具", list.len()));
+            let n = list.len();
+            return Detection::found(format!("{n} {}", if n == 1 { "tool" } else { "tools" }));
         }
         if CONFIG_FILES.iter().any(|f| env.expand(f).is_file()) {
             return Detection::found("~/.cargo/config.toml");
@@ -323,10 +327,15 @@ impl Item for Cargo {
         let mut parts = Vec::new();
         if !crates.is_empty() {
             let names: Vec<&str> = crates.iter().map(|c| c.name.as_str()).collect();
-            let mut s = format!("{} 个工具（{}）", crates.len(), preview(&names, 4));
+            let n = crates.len();
+            let mut s = format!(
+                "{n} {} ({})",
+                if n == 1 { "tool" } else { "tools" },
+                preview(&names, 4)
+            );
             let local = crates.iter().filter(|c| c.kind == "path").count();
             if local > 0 {
-                s.push_str(&format!("，其中 {local} 个来自本地路径"));
+                s.push_str(&format!(", {local} from local path"));
             }
             parts.push(s);
             cx.write_json(ARTIFACT, &CargoState { crates })?;
@@ -335,7 +344,7 @@ impl Item for Cargo {
             parts.push("config.toml".to_string());
         }
         if !parts.is_empty() {
-            cx.summary(parts.join("，"));
+            cx.summary(parts.join(", "));
         }
         Ok(())
     }
@@ -355,7 +364,7 @@ impl Item for Cargo {
         let mut missing = Vec::new();
         for c in &state.crates {
             if installed.contains(&c.name) {
-                cx.skipped(format!("{} 已安装", c.name));
+                cx.skipped(format!("{} already installed", c.name));
             } else {
                 missing.push(c);
             }
@@ -375,7 +384,7 @@ impl Item for Cargo {
                     .collect();
                 if !lines.is_empty() {
                     cx.manual(format!(
-                        "未找到 cargo：请先恢复 Rust 工具链（devtools.rustup），再执行: {}",
+                        "cargo not found: restore Rust toolchains (`devtools.rustup`) first, then run: {}",
                         lines.join(" && ")
                     ));
                 }
@@ -386,7 +395,7 @@ impl Item for Cargo {
                 }
                 return Ok(());
             }
-            cx.note("当前未安装 cargo，以下 cargo install 需在 Rust 工具链就绪后执行");
+            cx.note("cargo is not installed yet; the following `cargo install` commands require a Rust toolchain first");
         }
 
         for c in missing {
@@ -399,7 +408,10 @@ impl Item for Cargo {
                 Some(cmd) => {
                     cx.exec(cmd.timeout(None))?;
                 }
-                None => cx.manual(format!("{} 无法自动安装，请手动执行 cargo install", c.name)),
+                None => cx.manual(format!(
+                    "{} cannot be installed automatically; run `cargo install` manually",
+                    c.name
+                )),
             }
         }
         Ok(())
@@ -550,13 +562,13 @@ git-tool v0.2.0 (https://github.com/example/git-tool?tag=v0.2.0#0123456789abcdef
         .unwrap();
         let runner = Arc::new(MockRunner::new());
         let env = testing::env(home.path(), runner.clone());
-        assert_eq!(Cargo.detect(&env).summary, "5 个工具");
+        assert_eq!(Cargo.detect(&env).summary, "5 tools");
         let snap = tempfile::tempdir().unwrap();
         let record = testing::backup(&Cargo, &env, snap.path()).unwrap();
         assert_eq!(record.files.len(), 1);
         assert_eq!(record.files[0].rel, ".cargo/config.toml");
-        assert!(record.summary.contains("5 个工具"), "{}", record.summary);
-        assert!(record.summary.contains("1 个来自本地路径"));
+        assert!(record.summary.contains("5 tools"), "{}", record.summary);
+        assert!(record.summary.contains("1 from local path"));
         assert!(
             runner.calls().is_empty(),
             "crates2.json is preferred: {:?}",
@@ -578,7 +590,7 @@ git-tool v0.2.0 (https://github.com/example/git-tool?tag=v0.2.0#0123456789abcdef
         let env = testing::env(home.path(), runner);
         let snap = tempfile::tempdir().unwrap();
         let record = testing::backup(&Cargo, &env, snap.path()).unwrap();
-        assert!(record.summary.starts_with("4 个工具"), "{}", record.summary);
+        assert!(record.summary.starts_with("4 tools"), "{}", record.summary);
     }
 
     #[test]
@@ -602,7 +614,7 @@ git-tool v0.2.0 (https://github.com/example/git-tool?tag=v0.2.0#0123456789abcdef
                 "cargo install --locked mirror-tool",
             ]
         );
-        assert_eq!(report.skipped, vec!["fake-tool 已安装"]);
+        assert_eq!(report.skipped, vec!["fake-tool already installed"]);
         assert_eq!(report.manual.len(), 1);
         assert!(report.manual[0].contains("--path"));
     }

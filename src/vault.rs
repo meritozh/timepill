@@ -65,7 +65,9 @@ impl<'a> Vault<'a> {
             .map(|o| o.success())
             .unwrap_or(false);
         if !works {
-            bail!("需要 git 才能同步私有仓库：运行 xcode-select --install 安装命令行工具后重试");
+            bail!(
+                "git is required to sync with a private repository: install Command Line Tools with `xcode-select --install` and retry"
+            );
         }
         Ok(())
     }
@@ -100,12 +102,12 @@ impl<'a> Vault<'a> {
         }
         if self.dir.exists() && !is_empty_dir(&self.dir)? {
             bail!(
-                "{} 已存在且不是 Git 仓库。请换一个空目录作为仓库的本地克隆，或先移走其中的文件",
+                "{} already exists and is not a Git repository. Choose an empty directory for the local clone or move its files aside",
                 self.env.display(&self.dir)
             );
         }
         if !self.network_allowed() {
-            bail!("沙盒模式（--home）不会克隆远程仓库 {}", self.url);
+            bail!("Sandbox mode (--home) does not clone remote repository {}", self.url);
         }
         if let Some(parent) = self.dir.parent() {
             fs::create_dir_all(parent)?;
@@ -118,7 +120,7 @@ impl<'a> Vault<'a> {
         ]);
         if !self.run(clone)? {
             bail!(
-                "克隆 {} 失败。请确认仓库地址正确、仓库是私有的，并且本机有访问权限（HTTPS：gh auth login；SSH：配置好密钥）",
+                "Failed to clone {}. Check that the URL is correct, the repository is private, and this Mac has access (HTTPS: `gh auth login`; SSH: configure your keys)",
                 self.url
             );
         }
@@ -126,7 +128,10 @@ impl<'a> Vault<'a> {
         // the umask (0644), so lock the whole directory.
         crate::fsutil::ensure_private_dir(&self.dir)?;
         self.write_exclude()?;
-        ui::ok(&format!("已克隆私有仓库到 {}", self.env.display(&self.dir)));
+        ui::ok(&format!(
+            "Cloned private repository to {}",
+            self.env.display(&self.dir)
+        ));
         Ok(())
     }
 
@@ -139,7 +144,7 @@ impl<'a> Vault<'a> {
         });
         if !same_dir {
             bail!(
-                "{} 不是独立的 Git 仓库（位于另一个仓库 {} 之中），请换一个备份目录",
+                "{} is not a standalone Git repository (it is inside {}); choose a different backup directory",
                 self.env.display(&self.dir),
                 top.unwrap_or_default()
             );
@@ -147,7 +152,7 @@ impl<'a> Vault<'a> {
         match self.query(self.git().args(["remote", "get-url", "origin"])) {
             Some(o) if same_remote(&o, &self.url) => Ok(()),
             Some(o) => bail!(
-                "{} 已经是另一个仓库（{o}）的克隆，请换一个备份目录或修改 repo",
+                "{} is already a clone of a different repository ({o}); choose another backup directory or update `repo`",
                 self.env.display(&self.dir)
             ),
             None => {
@@ -156,7 +161,7 @@ impl<'a> Vault<'a> {
                 if self.env.query(add)?.success() {
                     Ok(())
                 } else {
-                    bail!("无法为 {} 设置 origin", self.env.display(&self.dir))
+                    bail!("Failed to set origin remote for {}", self.env.display(&self.dir))
                 }
             }
         }
@@ -186,7 +191,7 @@ impl<'a> Vault<'a> {
         let on_branch = self.query(self.git().args(["symbolic-ref", "-q", "HEAD"])).is_some();
         if busy || !on_branch {
             bail!(
-                "{} 正处于未完成的 rebase / merge，或不在任何分支上。请先在该目录中处理（git status 查看；git rebase --continue 或 --abort），然后运行 `timepill sync`",
+                "{} has an unfinished rebase/merge or is in detached HEAD state. Resolve it there (`git status`; `git rebase --continue` or `--abort`), then run `timepill sync`",
                 self.env.display(&self.dir)
             );
         }
@@ -198,7 +203,7 @@ impl<'a> Vault<'a> {
         let out = self.env.query(self.git().args(["ls-remote", "--heads", "origin"]))?;
         if !out.success() {
             bail!(
-                "无法访问私有仓库 {}（网络或权限问题）：{}",
+                "Cannot reach private repository {} (network or permission error): {}",
                 self.url,
                 out.stderr.lines().last().unwrap_or("").trim()
             );
@@ -211,7 +216,7 @@ impl<'a> Vault<'a> {
     pub fn pull(&self) -> Result<()> {
         self.require_git()?;
         if !self.network_allowed() {
-            ui::dim("沙盒模式：跳过拉取远程仓库");
+            ui::dim("Sandbox mode: skipping remote pull");
             return Ok(());
         }
         self.require_clean_state()?;
@@ -226,7 +231,7 @@ impl<'a> Vault<'a> {
         };
         if !ok {
             bail!(
-                "从 {} 拉取失败。请在 {} 中检查（git status）后运行 `timepill sync`",
+                "Failed to pull from {}. Check {} (`git status`) and run `timepill sync`",
                 self.url,
                 self.env.display(&self.dir)
             );
@@ -264,29 +269,29 @@ impl<'a> Vault<'a> {
                 .env
                 .query(self.git_ident().args(["commit", "--quiet", "-m", message]))?;
             if !out.success() {
-                bail!("git commit 失败: {}", out.stderr.trim());
+                bail!("git commit failed: {}", out.stderr.trim());
             }
         }
         if self.query(self.git().args(["rev-parse", "--verify", "HEAD"])).is_none() {
             return Ok(()); // nothing committed yet
         }
         if !self.network_allowed() {
-            ui::dim("沙盒模式：已在本地提交，跳过推送到远程仓库");
+            ui::dim("Sandbox mode: committed locally, skipping push to remote repository");
             return Ok(());
         }
         if !self.ahead_of_remote() {
-            ui::dim("私有仓库已是最新");
+            ui::dim("Private repository is up to date");
             return Ok(());
         }
         self.check_private()?;
         let push = || self.run(self.git().args(["push", "--quiet", "-u", "origin", "HEAD"]));
         if push()? || (self.rebase_onto_remote()? && push()?) {
-            ui::ok(&format!("已推送到私有仓库 {}", self.url));
+            ui::ok(&format!("Pushed to private repository {}", self.url));
             return Ok(());
         }
         Err(PartialFailure {
             message: format!(
-                "快照已提交在本地，但推送到 {} 失败。网络恢复后运行 `timepill sync`",
+                "Snapshot committed locally, but failed to push to {}. Run `timepill sync` once back online",
                 self.url
             ),
         }
@@ -300,7 +305,7 @@ impl<'a> Vault<'a> {
     fn stage(&self) -> Result<()> {
         let update = self.env.query(self.git().args(["add", "-u"]))?;
         if !update.success() {
-            bail!("git add 失败: {}", update.stderr.trim());
+            bail!("git add failed: {}", update.stderr.trim());
         }
         let mut paths: Vec<String> = Vec::new();
         for e in fs::read_dir(&self.dir)?.flatten() {
@@ -320,7 +325,7 @@ impl<'a> Vault<'a> {
             .args(paths);
         let out = self.env.query(add)?;
         if !out.success() {
-            bail!("git add 失败: {}", out.stderr.trim());
+            bail!("git add failed: {}", out.stderr.trim());
         }
         Ok(())
     }
@@ -337,12 +342,12 @@ impl<'a> Vault<'a> {
     pub fn check_private(&self) -> Result<()> {
         let resolve = |alias: &str| ssh_hostname(self.env, alias);
         let Some(slug) = github_slug_with(&self.url, &resolve) else {
-            ui::warn("无法确认仓库是否为私有（不是 GitHub 仓库）。备份包含密钥与 SSH 私钥，请确保它是私有仓库");
+            ui::warn("Cannot verify repository visibility (not a GitHub repo). Backups contain secrets and SSH private keys — make sure it is private");
             return Ok(());
         };
         if !self.env.has("gh") {
             ui::warn(&format!(
-                "未安装 gh，无法确认 {slug} 是否为私有仓库。备份包含密钥与 SSH 私钥，请确保它是私有仓库"
+                "`gh` is not installed; cannot verify that {slug} is private. Backups contain secrets and SSH private keys — make sure it is private"
             ));
             return Ok(());
         }
@@ -357,12 +362,12 @@ impl<'a> Vault<'a> {
         ]));
         match visibility.as_deref().map(str::to_ascii_uppercase).as_deref() {
             Some("PUBLIC") => bail!(
-                "仓库 {slug} 是公开的！备份包含密钥与 SSH 私钥，已拒绝推送。请先把仓库设为私有（gh repo edit {slug} --visibility private --accept-visibility-change-consequences）"
+                "Repository {slug} is PUBLIC! Backups contain secrets and SSH private keys; refusing to push. Make it private first (`gh repo edit {slug} --visibility private --accept-visibility-change-consequences`)"
             ),
             Some(_) => Ok(()),
             None => {
                 ui::warn(&format!(
-                    "无法通过 gh 确认 {slug} 是否为私有（未登录？）。备份包含密钥与 SSH 私钥，请确保它是私有仓库"
+                    "Could not verify visibility of {slug} via `gh` (not logged in?). Backups contain secrets and SSH private keys — make sure it is private"
                 ));
                 Ok(())
             }
@@ -372,7 +377,7 @@ impl<'a> Vault<'a> {
 
 fn is_empty_dir(dir: &Path) -> Result<bool> {
     Ok(fs::read_dir(dir)
-        .with_context(|| format!("无法读取 {}", dir.display()))?
+        .with_context(|| format!("Failed to read {}", dir.display()))?
         .flatten()
         .all(|e| e.file_name() == ".DS_Store"))
 }
@@ -498,7 +503,7 @@ mod tests {
         let env = testing::env(home.path(), runner);
         let v = Vault::new(&env, home.path(), "git@github.com:me/mac-backup.git");
         let err = v.check_private().unwrap_err().to_string();
-        assert!(err.contains("公开"), "{err}");
+        assert!(err.contains("PUBLIC"), "{err}");
 
         let runner = Arc::new(
             MockRunner::new()

@@ -38,16 +38,16 @@ const DETECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Timeout for read-only listings during backup / restore planning.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// `a、b、c 等` style preview of a list of names (callers print the count).
+/// `a, b, c, …` style preview of a list of names (callers print the count).
 fn preview<S: AsRef<str>>(names: &[S], max: usize) -> String {
     let mut s = names
         .iter()
         .take(max)
         .map(|n| n.as_ref())
         .collect::<Vec<_>>()
-        .join("、");
+        .join(", ");
     if names.len() > max {
-        s.push_str(" 等");
+        s.push_str(", …");
     }
     s
 }
@@ -109,8 +109,8 @@ mod tests {
 
     #[test]
     fn preview_truncates() {
-        assert_eq!(preview(&["a", "b"], 3), "a、b");
-        assert_eq!(preview(&["a", "b", "c", "d"], 2), "a、b 等");
+        assert_eq!(preview(&["a", "b"], 3), "a, b");
+        assert_eq!(preview(&["a", "b", "c", "d"], 2), "a, b, …");
         assert_eq!(first_line("\n  error: boom\nmore"), "error: boom");
     }
 }

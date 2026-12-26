@@ -113,17 +113,17 @@ impl Item for AppsItem {
 
     fn name(&self) -> &str {
         match self.kind {
-            Kind::Casks => "Homebrew Cask 应用",
-            Kind::AppStore => "App Store 应用",
-            Kind::Manual => "其他应用（手动安装）",
+            Kind::Casks => "Homebrew Cask Apps",
+            Kind::AppStore => "App Store Apps",
+            Kind::Manual => "Other Apps (Manual)",
         }
     }
 
     fn description(&self) -> &str {
         match self.kind {
-            Kind::Casks => "通过 brew install --cask 安装的应用与字体，恢复时自动安装缺少的 Cask",
-            Kind::AppStore => "从 Mac App Store 安装的应用，恢复时用 mas 安装或列出 App Store 链接",
-            Kind::Manual => "其他手动安装的应用清单，能匹配到 Homebrew Cask 的可自动安装",
+            Kind::Casks => "Apps and fonts installed via `brew install --cask`; missing casks are installed automatically",
+            Kind::AppStore => "Mac App Store apps; restored via `mas` or listed with App Store links",
+            Kind::Manual => "Other manually installed apps; automatically installed via Homebrew Cask when matched",
         }
     }
 
@@ -131,14 +131,15 @@ impl Item for AppsItem {
         match self.kind {
             Kind::Casks => {
                 if !env.has("brew") {
-                    return Detection::missing_because("未安装 Homebrew");
+                    return Detection::missing_because("Homebrew not installed");
                 }
                 match brew_cask_list(env) {
                     Some(list) if !list.is_empty() => {
-                        Detection::found(format!("{} 个 Cask", list.len()))
+                        let n = list.len();
+                        Detection::found(format!("{n} {}", if n == 1 { "cask" } else { "casks" }))
                     }
-                    Some(_) => Detection::missing_because("没有通过 Homebrew 安装的 Cask"),
-                    None => Detection::missing_because("无法读取 Cask 列表"),
+                    Some(_) => Detection::missing_because("no Homebrew casks installed"),
+                    None => Detection::missing_because("failed to list casks"),
                 }
             }
             Kind::AppStore => {
@@ -148,9 +149,12 @@ impl Item for AppsItem {
                     .filter(|b| classify(b, &HashMap::new()) == Some(Source::AppStore))
                     .count();
                 if n > 0 {
-                    Detection::found(format!("{n} 个 App Store 应用"))
+                    Detection::found(format!(
+                        "{n} App Store {}",
+                        if n == 1 { "app" } else { "apps" }
+                    ))
                 } else {
-                    Detection::missing_because("没有 App Store 应用")
+                    Detection::missing_because("no App Store apps")
                 }
             }
             Kind::Manual => {
@@ -162,7 +166,7 @@ impl Item for AppsItem {
                     .filter(|b| classify(b, &casks) == Some(Source::Manual))
                     .count();
                 if n > 0 {
-                    Detection::found(format!("{n} 个应用"))
+                    Detection::found(format!("{n} {}", if n == 1 { "app" } else { "apps" }))
                 } else {
                     Detection::missing()
                 }
@@ -302,7 +306,7 @@ impl AppsItem {
             return Ok(());
         };
         if !state.info_ok {
-            cx.warn("无法读取 Cask 详情（brew info 失败），只保存了 Cask 名称");
+            cx.warn("Failed to fetch cask details (`brew info` failed); saved cask names only");
         }
         let mut casks = state.entries;
         if casks.is_empty() {
@@ -327,7 +331,12 @@ impl AppsItem {
                 casks: casks.clone(),
             },
         )?;
-        cx.summary(format!("{} 个 Cask（{with_apps} 个应用）", casks.len()));
+        let nc = casks.len();
+        cx.summary(format!(
+            "{nc} {} ({with_apps} {})",
+            if nc == 1 { "cask" } else { "casks" },
+            if with_apps == 1 { "app" } else { "apps" }
+        ));
         Ok(())
     }
 
@@ -381,21 +390,29 @@ impl AppsItem {
         let ios = apps.iter().filter(|a| a.ios).count();
         let betas = apps.iter().filter(|a| a.testflight).count();
         cx.write_json(APPSTORE_FILE, &AppsFile { apps: apps.clone() })?;
-        let mut summary = format!("{} 个 App Store 应用", apps.len());
+        let n = apps.len();
+        let mut summary = format!("{n} App Store {}", if n == 1 { "app" } else { "apps" });
         let mut extra = Vec::new();
         if ios > 0 {
-            extra.push(format!("{ios} 个 iPhone/iPad 应用"));
+            extra.push(format!(
+                "{ios} iPhone/iPad {}",
+                if ios == 1 { "app" } else { "apps" }
+            ));
         }
         if betas > 0 {
-            extra.push(format!("{betas} 个 TestFlight 测试版"));
+            extra.push(format!(
+                "{betas} TestFlight {}",
+                if betas == 1 { "beta" } else { "betas" }
+            ));
         }
         if !extra.is_empty() {
-            summary.push_str(&format!("（含 {}）", extra.join("，")));
+            summary.push_str(&format!(" (including {})", extra.join(", ")));
         }
         cx.summary(summary);
         if missing_ids > 0 {
             cx.note(format!(
-                "{missing_ids} 个应用未取得 App Store ID，恢复时需在 App Store 中搜索安装"
+                "{missing_ids} {} had no App Store ID; search and install manually in the App Store",
+                if missing_ids == 1 { "app" } else { "apps" }
             ));
         }
         Ok(())
@@ -421,18 +438,19 @@ impl AppsItem {
                 apply_candidate(app, index);
             }
         } else if env.has("brew") {
-            cx.note("未找到 Homebrew 的 Cask 缓存，无法匹配可自动安装的应用（运行 brew update 后重新备份即可）");
+            cx.note(
+                "Homebrew cask cache not found; could not match apps to casks (run `brew update` and back up again)",
+            );
         }
         sort_apps(&mut apps);
         let auto = apps.iter().filter(|a| a.cask_candidate.is_some()).count();
         cx.write_json(MANUAL_FILE, &AppsFile { apps: apps.clone() })?;
+        let n = apps.len();
+        let app_word = if n == 1 { "app" } else { "apps" };
         cx.summary(if auto > 0 {
-            format!(
-                "{} 个应用（{auto} 个可通过 Homebrew Cask 安装）",
-                apps.len()
-            )
+            format!("{n} {app_word} ({auto} installable via Homebrew Cask)")
         } else {
-            format!("{} 个应用", apps.len())
+            format!("{n} {app_word}")
         });
         Ok(())
     }
@@ -470,7 +488,7 @@ impl AppsItem {
     fn restore_casks(&self, cx: &mut RestoreCx) -> Result<()> {
         let env = cx.env;
         let Some(file) = cx.read_json::<CasksFile>(CASKS_FILE)? else {
-            cx.skipped("快照中没有 Cask 清单");
+            cx.skipped("No cask list in snapshot");
             return Ok(());
         };
         if file.casks.is_empty() {
@@ -479,9 +497,10 @@ impl AppsItem {
         if !cx.has_tool("brew") {
             let names: Vec<&str> = file.casks.iter().map(|c| c.cask.as_str()).collect();
             let retry = cx.retry_command(&["apps.casks"]);
+            let n = names.len();
             cx.manual(format!(
-                "未找到 Homebrew，{} 个 Cask 未安装（{}）：请先恢复「Homebrew 软件包」或安装 Homebrew（https://brew.sh），再运行 {retry}",
-                names.len(),
+                "Homebrew not found; {n} {} not installed ({}): restore \"Homebrew Packages\" or install Homebrew (https://brew.sh) first, then run {retry}",
+                if n == 1 { "cask" } else { "casks" },
                 abbreviate(&names, 8)
             ));
             return Ok(());
@@ -493,7 +512,7 @@ impl AppsItem {
             None => {
                 // Installing "everything" would reinstall (or upgrade) what
                 // is already there.
-                cx.manual("无法读取已安装的 Cask 列表（brew list --cask 失败），为避免重复安装已跳过。请检查 Homebrew（brew doctor）后重新恢复「Homebrew Cask 应用」");
+                cx.manual("Failed to list installed casks (`brew list --cask` failed); skipped to avoid reinstalling. Check Homebrew (`brew doctor`) and re-run restore for \"Homebrew Cask Apps\"");
                 return Ok(());
             }
         };
@@ -502,7 +521,7 @@ impl AppsItem {
         let mut unmanaged = Vec::new();
         for c in &file.casks {
             if installed.contains(&c.cask) || installed.contains(short_name(c.install_name())) {
-                cx.skipped(format!("{} 已安装", c.cask));
+                cx.skipped(format!("{} already installed", c.cask));
             } else if let Some(app) = c
                 .apps
                 .iter()
@@ -515,16 +534,19 @@ impl AppsItem {
                         .then(|| c.apps.first().cloned().unwrap_or_else(|| c.cask.clone()))
                 })
             {
-                cx.skipped(format!("{app} 已存在（非 Homebrew 安装），跳过 {}", c.cask));
-                unmanaged.push(format!("{}（{}）", app, c.cask));
+                cx.skipped(format!(
+                    "{app} already exists (not managed by Homebrew); skipping {}",
+                    c.cask
+                ));
+                unmanaged.push(format!("{} ({})", app, c.cask));
             } else {
                 pending.push(c);
             }
         }
         if !unmanaged.is_empty() {
             cx.note(format!(
-                "这些应用已存在但不受 Homebrew 管理，已跳过: {}。如需交给 Homebrew 管理可运行 brew install --cask --adopt <cask>",
-                unmanaged.join("、")
+                "These apps already exist outside Homebrew and were skipped: {}. To adopt them into Homebrew, run `brew install --cask --adopt <cask>`",
+                unmanaged.join(", ")
             ));
         }
         // One cask per command so a single failure doesn't block the others.
@@ -537,7 +559,7 @@ impl AppsItem {
     fn restore_appstore(&self, cx: &mut RestoreCx) -> Result<()> {
         let env = cx.env;
         let Some(file) = cx.read_json::<AppsFile>(APPSTORE_FILE)? else {
-            cx.skipped("快照中没有 App Store 应用清单");
+            cx.skipped("No App Store app list in snapshot");
             return Ok(());
         };
         let present = self.present(env);
@@ -554,7 +576,7 @@ impl AppsItem {
         let mut by_hand: Vec<&AppEntry> = Vec::new();
         for app in &file.apps {
             if present.has_entry(app) || app.app_store_id.is_some_and(|id| mas_ids.contains(&id)) {
-                cx.skipped(format!("{} 已安装", app.name));
+                cx.skipped(format!("{} already installed", app.name));
             } else if app.ios || app.testflight || app.app_store_id.is_none() {
                 by_hand.push(app);
             } else {
@@ -564,8 +586,12 @@ impl AppsItem {
 
         if !auto.is_empty() && !mas {
             if cx.has_tool("brew") {
+                let n = auto.len();
                 if cx.confirm(
-                    &format!("安装 mas 以自动安装 {} 个 App Store 应用?", auto.len()),
+                    &format!(
+                        "Install `mas` to automatically install {n} App Store {}?",
+                        if n == 1 { "app" } else { "apps" }
+                    ),
                     true,
                 ) {
                     let ok = cx.exec(brew_change(["install", "mas"]))?;
@@ -574,7 +600,7 @@ impl AppsItem {
                     mas = ok && (!cx.can_mutate() || env.has("mas"));
                 }
             } else {
-                cx.note("安装 Homebrew 与 mas（brew install mas）后可自动安装 App Store 应用");
+                cx.note("Install Homebrew and `mas` (`brew install mas`) to automate App Store installs");
             }
         }
         if mas {
@@ -587,7 +613,7 @@ impl AppsItem {
                 }
             }
             if failed > 0 {
-                cx.note("mas 安装失败通常是因为没有登录 App Store 或新系统的限制，请在 App Store 中手动安装");
+                cx.note("`mas install` failures are usually caused by not being signed in to the App Store or macOS restrictions; install manually from the App Store");
             }
         } else {
             by_hand.extend(auto);
@@ -595,17 +621,13 @@ impl AppsItem {
 
         for app in by_hand {
             if app.testflight {
-                cx.manual(format!("用 TestFlight 重新安装「{}」（测试版）", app.name));
+                cx.manual(format!("Reinstall \"{}\" via TestFlight (beta)", app.name));
                 continue;
             }
-            let what = if app.ios {
-                "（iPhone/iPad 应用）"
-            } else {
-                ""
-            };
+            let what = if app.ios { " (iPhone/iPad app)" } else { "" };
             match app.store_link() {
-                Some(link) => cx.manual(format!("在 App Store 安装「{}」{what}: {link}", app.name)),
-                None => cx.manual(format!("在 App Store 搜索并安装「{}」{what}", app.name)),
+                Some(link) => cx.manual(format!("Install \"{}\"{what} from the App Store: {link}", app.name)),
+                None => cx.manual(format!("Search and install \"{}\"{what} in the App Store", app.name)),
             }
         }
         Ok(())
@@ -614,14 +636,14 @@ impl AppsItem {
     fn restore_manual(&self, cx: &mut RestoreCx) -> Result<()> {
         let env = cx.env;
         let Some(file) = cx.read_json::<AppsFile>(MANUAL_FILE)? else {
-            cx.skipped("快照中没有应用清单");
+            cx.skipped("No manual app list in snapshot");
             return Ok(());
         };
         let present = self.present(env);
         let mut missing: Vec<AppEntry> = Vec::new();
         for app in &file.apps {
             if present.has_entry(app) {
-                cx.skipped(format!("{} 已安装", app.name));
+                cx.skipped(format!("{} already installed", app.name));
             } else {
                 missing.push(app.clone());
             }
@@ -651,9 +673,9 @@ impl AppsItem {
             auto.retain(|a| {
                 let cask = a.cask_candidate.as_deref().unwrap_or_default();
                 if installed.contains(short_name(cask)) {
-                    cx.skipped(format!("{} 的 Cask {cask} 已安装", a.name));
+                    cx.skipped(format!("Cask {cask} for {} is already installed", a.name));
                     cx.note(format!(
-                        "「{}」未找到，但 Cask {cask} 已安装，可运行 brew reinstall --cask {cask}",
+                        "\"{}\" was not found, but cask {cask} is installed; run `brew reinstall --cask {cask}`",
                         a.name
                     ));
                     false
@@ -667,16 +689,17 @@ impl AppsItem {
                 .iter()
                 .map(|a| {
                     format!(
-                        "{}（{}）",
+                        "{} ({})",
                         a.name,
                         a.cask_candidate.as_deref().unwrap_or_default()
                     )
                 })
                 .collect();
+            let n = auto.len();
             let prompt = format!(
-                "以下 {} 个应用可通过 Homebrew Cask 自动安装: {}。是否安装?",
-                auto.len(),
-                list.join("、")
+                "{n} {} can be installed automatically via Homebrew Cask: {}. Install now?",
+                if n == 1 { "app" } else { "apps" },
+                list.join(", ")
             );
             if cx.confirm(&prompt, true) {
                 let mut done: HashSet<String> = HashSet::new();
@@ -701,25 +724,25 @@ impl AppsItem {
 }
 
 fn manual_instruction(app: &AppEntry, brew: bool) -> String {
-    let mut msg = format!("手动安装「{}」", app.name);
+    let mut msg = format!("Install \"{}\" manually", app.name);
     let mut extra = Vec::new();
     if let Some(cask) = &app.cask_candidate {
         if brew {
-            extra.push(format!("或运行 brew install --cask {cask}"));
+            extra.push(format!("or run `brew install --cask {cask}`"));
         } else {
-            extra.push(format!("安装 Homebrew 后可运行 brew install --cask {cask}"));
+            extra.push(format!("after installing Homebrew, run `brew install --cask {cask}`"));
         }
     } else if let Some(hint) = &app.cask_hint {
-        extra.push(format!("可能对应 brew install --cask {hint}，未验证"));
+        extra.push(format!("possibly `brew install --cask {hint}`, unverified"));
     }
     if let Some(home) = &app.homepage {
         extra.insert(0, home.clone());
     }
     if app.user {
-        extra.push("原位于 ~/Applications".to_string());
+        extra.push("previously in ~/Applications".to_string());
     }
     if !extra.is_empty() {
-        msg.push_str(&format!("（{}）", extra.join("；")));
+        msg.push_str(&format!(" ({})", extra.join("; ")));
     }
     msg
 }
@@ -730,9 +753,9 @@ fn abbreviate(names: &[&str], max: usize) -> String {
         .take(max)
         .copied()
         .collect::<Vec<_>>()
-        .join("、");
+        .join(", ");
     if names.len() > max {
-        s.push_str(&format!(" 等 {} 个", names.len()));
+        s.push_str(&format!(", … ({} total)", names.len()));
     }
     s
 }
@@ -949,17 +972,17 @@ fn is_system_link(path: &Path) -> bool {
 
 fn skip_reason(b: &Bundle, folder: Option<&str>, system_link: bool) -> Option<&'static str> {
     if system_link {
-        return Some("macOS 自带应用");
+        return Some("built-in macOS app");
     }
     let id = b.bundle_id.as_deref().unwrap_or_default().to_lowercase();
     if WEB_APP_PREFIXES.iter().any(|p| id.starts_with(p)) {
-        return Some("网页应用");
+        return Some("web app");
     }
     if id.starts_with("com.apple.")
         && !b.mas
         && (APPLE_SYSTEM_IDS.contains(&id.as_str()) || folder == Some("Utilities"))
     {
-        return Some("macOS 自带应用");
+        return Some("built-in macOS app");
     }
     None
 }
@@ -1956,7 +1979,7 @@ mod tests {
             bundle_id: Some("com.apple.Safari.WebApp.1234".into()),
             ..Default::default()
         };
-        assert_eq!(skip_reason(&b, None, false), Some("网页应用"));
+        assert_eq!(skip_reason(&b, None, false), Some("web app"));
     }
 
     // ---- parsing helpers ---------------------------------------------------
@@ -2178,7 +2201,7 @@ mod tests {
         let rec = testing::backup(&fx.item(Kind::Casks), &env, snap.path()).unwrap();
         assert_eq!(rec.artifacts, vec![CASKS_FILE]);
         assert!(rec.warnings.is_empty(), "{:?}", rec.warnings);
-        assert_eq!(rec.summary, "4 个 Cask（3 个应用）");
+        assert_eq!(rec.summary, "4 casks (3 apps)");
         let text = fs::read_to_string(snap.path().join(CASKS_FILE)).unwrap();
         assert!(!text.contains(REDACTED), "{text}");
         let casks: CasksFile = serde_json::from_str(&text).unwrap();
@@ -2218,7 +2241,7 @@ mod tests {
         );
         assert_eq!(
             rec.summary,
-            "4 个 App Store 应用（含 1 个 iPhone/iPad 应用，1 个 TestFlight 测试版）"
+            "4 App Store apps (including 1 iPhone/iPad app, 1 TestFlight beta)"
         );
         assert_eq!(rec.notes.len(), 1, "one app without App Store id");
 
@@ -2247,7 +2270,7 @@ mod tests {
                 ("Zed", Some("zed"), None)
             ]
         );
-        assert_eq!(rec.summary, "3 个应用（2 个可通过 Homebrew Cask 安装）");
+        assert_eq!(rec.summary, "3 apps (2 installable via Homebrew Cask)");
         assert_eq!(manual.apps[2].homepage.as_deref(), Some("https://zed.dev/"));
     }
 
@@ -2367,7 +2390,7 @@ mod tests {
         let env = testing::live_env(fx.home.path(), runner.clone());
         let report = testing::restore(&item, &env, snap.path(), &rec, false).unwrap();
         assert!(runner.interactive_calls().is_empty());
-        assert!(report.manual.iter().any(|m| m.contains("brew list --cask 失败")));
+        assert!(report.manual.iter().any(|m| m.contains("`brew list --cask` failed")));
     }
 
     #[test]
@@ -2506,7 +2529,7 @@ mod tests {
             report
                 .manual
                 .iter()
-                .any(|m| m.contains("搜索") && m.contains("Mystery"))
+                .any(|m| m.contains("Search") && m.contains("Mystery"))
         );
     }
 
@@ -2687,11 +2710,11 @@ mod tests {
         make_app(fx.sys(), "Xcode.app", "com.apple.dt.Xcode", "16", true);
         let runner = Arc::new(brew_runner());
         let env = testing::env(fx.home.path(), runner);
-        assert_eq!(fx.item(Kind::Casks).detect(&env).summary, "4 个 Cask");
+        assert_eq!(fx.item(Kind::Casks).detect(&env).summary, "4 casks");
         assert_eq!(
             fx.item(Kind::AppStore).detect(&env).summary,
-            "1 个 App Store 应用"
+            "1 App Store app"
         );
-        assert_eq!(fx.item(Kind::Manual).detect(&env).summary, "1 个应用");
+        assert_eq!(fx.item(Kind::Manual).detect(&env).summary, "1 app");
     }
 }

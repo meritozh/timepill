@@ -228,17 +228,20 @@ impl Rollback {
         }
         let rel_path = Path::new(rel);
         if !is_normal_rel(rel_path) {
-            bail!("非法路径 {rel}");
+            bail!("Invalid path {rel}");
         }
         if let Some(link) = symlinked_ancestor(home, rel_path) {
-            bail!("~/{} 是符号链接，拒绝写入 ~/{rel}", link.display());
+            bail!(
+                "~/{} is a symlink; refusing to write ~/{rel}",
+                link.display()
+            );
         }
         self.ensure_dir()?;
         let src = home.join(rel);
         let entry = match fs::symlink_metadata(&src) {
             Ok(m) if m.is_file() => {
-                let bytes =
-                    fs::read(&src).with_context(|| format!("无法备份原文件 {}", src.display()))?;
+                let bytes = fs::read(&src)
+                    .with_context(|| format!("Failed to back up original file {}", src.display()))?;
                 fsutil::write_file(&dir.join("files").join(rel), &bytes, Some(0o600))?;
                 Entry::File {
                     rel: rel.to_string(),
@@ -248,7 +251,7 @@ impl Rollback {
                     undone: false,
                 }
             }
-            Ok(_) => bail!("{} 不是普通文件", src.display()),
+            Ok(_) => bail!("{} is not a regular file", src.display()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Entry::File {
                 rel: rel.to_string(),
                 existed: false,
@@ -256,7 +259,7 @@ impl Rollback {
                 written_hash: Some(hash),
                 undone: false,
             },
-            Err(e) => return Err(e).with_context(|| format!("无法读取 {}", src.display())),
+            Err(e) => return Err(e).with_context(|| format!("Failed to read {}", src.display())),
         };
         self.journal.entries.push(entry);
         self.flush()
@@ -377,7 +380,7 @@ fn read_changes(path: &Path) -> Result<(Dictionary, Dictionary)> {
     let mut take = |k: &str| match d.remove(k) {
         Some(Value::Dictionary(v)) => Ok(v),
         None => Ok(Dictionary::new()),
-        Some(_) => bail!("{} 格式不正确", path.display()),
+        Some(_) => bail!("Invalid format in {}", path.display()),
     };
     let before = take(BEFORE)?;
     let written = take(WRITTEN)?;
@@ -422,11 +425,11 @@ fn plan_file(
 ) -> Result<FilePlan> {
     let rel_path = Path::new(rel);
     if !is_normal_rel(rel_path) {
-        bail!("回滚记录中的非法路径 {rel}");
+        bail!("Invalid path {rel} in rollback journal");
     }
     if let Some(link) = symlinked_ancestor(&env.home, rel_path) {
         return Ok(FilePlan::Skip(format!(
-            "~/{rel} 的上级目录 ~/{} 是符号链接，跳过",
+            "~/{rel} has a symlinked parent directory ~/{}; skipped",
             link.display()
         )));
     }
@@ -441,7 +444,7 @@ fn plan_file(
                 FilePlan::Clean
             });
         }
-        Err(e) => return Err(e).with_context(|| format!("无法读取 {}", path.display())),
+        Err(e) => return Err(e).with_context(|| format!("Failed to read {}", path.display())),
     };
     if !meta.is_file() {
         if !existed {
@@ -450,19 +453,19 @@ fn plan_file(
         }
         if meta.file_type().is_symlink() {
             return Ok(FilePlan::Skip(format!(
-                "~/{rel} 在恢复后变成了符号链接，跳过"
+                "~/{rel} became a symlink after restore; skipped"
             )));
         }
         // A directory (or other non-file) is in the way: an error, so the
         // journal stays pending and the next `timepill undo` retries it.
         bail!(
-            "~/{rel} 现在不是普通文件（例如目录），无法写回原文件；处理后重新运行 timepill undo 即可重试"
+            "~/{rel} is no longer a regular file (e.g. a directory); cannot write back original. Resolve it and re-run `timepill undo` to retry"
         );
     }
-    let current = fs::read(&path).with_context(|| format!("无法读取 {}", path.display()))?;
+    let current = fs::read(&path).with_context(|| format!("Failed to read {}", path.display()))?;
     if existed {
         let original = fs::read(dir.join("files").join(rel))
-            .with_context(|| format!("回滚记录中缺少 ~/{rel} 的原文件"))?;
+            .with_context(|| format!("Missing original copy of ~/{rel} in rollback journal"))?;
         if current == original {
             return Ok(FilePlan::Clean);
         }
@@ -472,7 +475,7 @@ fn plan_file(
         None => Ok(FilePlan::Revert),
         Some(h) if content_hash(&current) == h => Ok(FilePlan::Revert),
         Some(_) => Ok(FilePlan::Skip(format!(
-            "~/{rel} 已在恢复后被修改，跳过（保留当前内容）"
+            "~/{rel} was modified after restore; skipped (keeping current contents)"
         ))),
     }
 }
@@ -560,7 +563,7 @@ fn load_defaults_plan(
 fn preview(keys: &[String]) -> String {
     let mut s = keys.iter().take(6).cloned().collect::<Vec<_>>().join(", ");
     if keys.len() > 6 {
-        s.push_str(&format!(" 等 {} 项", keys.len()));
+        s.push_str(&format!(", … ({} total)", keys.len()));
     }
     s
 }
@@ -575,15 +578,15 @@ fn describe(env: &Env, dir: &Path, entry: &Entry) -> bool {
             ..
         } => match plan_file(env, dir, rel, *existed, written_hash.as_deref()) {
             Ok(FilePlan::Revert) if *existed => {
-                ui::info(&format!("还原 ~/{rel}"));
+                ui::info(&format!("Revert ~/{rel}"));
                 true
             }
             Ok(FilePlan::Revert) => {
-                ui::info(&format!("删除恢复时新建的 ~/{rel}"));
+                ui::info(&format!("Remove ~/{rel} (created during restore)"));
                 true
             }
             Ok(FilePlan::Clean) => {
-                ui::dim(&format!("~/{rel} 已是恢复前的状态"));
+                ui::dim(&format!("~/{rel} is already in its pre-restore state"));
                 false
             }
             Ok(FilePlan::Skip(why)) => {
@@ -596,12 +599,12 @@ fn describe(env: &Env, dir: &Path, entry: &Entry) -> bool {
             }
         },
         Entry::Defaults { domain, .. } | Entry::DefaultsKeys { domain, .. } if env.sandbox => {
-            ui::dim(&format!("[沙盒] 跳过偏好设置 {domain}"));
+            ui::dim(&format!("[sandbox] Skip preferences {domain}"));
             false
         }
         Entry::Defaults { domain, .. } => {
             ui::info(&format!(
-                "还原偏好设置 {domain}（旧版记录：写回恢复前的整个域）"
+                "Revert preferences {domain} (legacy journal: restoring entire domain)"
             ));
             true
         }
@@ -617,17 +620,20 @@ fn describe(env: &Env, dir: &Path, entry: &Entry) -> bool {
             Ok(plan) => {
                 if !plan.skipped.is_empty() {
                     ui::warn(&format!(
-                        "偏好设置 {domain} 的 {} 已在恢复后被修改，跳过",
+                        "Preferences {domain} key(s) {} were modified after restore; skipped",
                         preview(&plan.skipped)
                     ));
                 }
                 if plan.is_noop() {
-                    ui::dim(&format!("偏好设置 {domain} 已是恢复前的状态"));
+                    ui::dim(&format!(
+                        "Preferences {domain} are already in their pre-restore state"
+                    ));
                     false
                 } else {
                     let changed = plan.changed_keys();
+                    let word = if changed.len() == 1 { "key" } else { "keys" };
                     ui::info(&format!(
-                        "还原偏好设置 {domain}：{} 个键（{}）",
+                        "Revert preferences {domain}: {} {word} ({})",
                         changed.len(),
                         preview(&changed)
                     ));
@@ -635,7 +641,7 @@ fn describe(env: &Env, dir: &Path, entry: &Entry) -> bool {
                 }
             }
             Err(e) => {
-                ui::error(&format!("偏好设置 {domain}: {e:#}"));
+                ui::error(&format!("Preferences {domain}: {e:#}"));
                 false
             }
         },
@@ -665,12 +671,14 @@ fn undo_entry(env: &Env, dir: &Path, entry: &Entry) -> Result<Outcome> {
                 FilePlan::Skip(_) => return Ok(Outcome::Skipped),
                 FilePlan::Revert if *existed => {
                     let bytes = fs::read(dir.join("files").join(rel))
-                        .with_context(|| format!("回滚记录中缺少 ~/{rel} 的原文件"))?;
+                        .with_context(|| {
+                            format!("Missing original copy of ~/{rel} in rollback journal")
+                        })?;
                     fsutil::write_file(&env.home.join(rel), &bytes, *mode)?;
                 }
                 FilePlan::Revert => {
                     fs::remove_file(env.home.join(rel))
-                        .with_context(|| format!("无法删除 ~/{rel}"))?;
+                        .with_context(|| format!("Failed to remove ~/{rel}"))?;
                 }
             }
             Ok(Outcome::Done)
@@ -717,7 +725,7 @@ fn entry_label(entry: &Entry) -> String {
     match entry {
         Entry::File { rel, .. } => format!("~/{rel}"),
         Entry::Defaults { domain, .. } | Entry::DefaultsKeys { domain, .. } => {
-            format!("偏好设置 {domain}")
+            format!("Preferences {domain}")
         }
     }
 }
@@ -729,23 +737,23 @@ pub fn undo(env: &Env, id: Option<&str>, dry_run: bool, yes: bool) -> Result<()>
         Some(id) => journals
             .into_iter()
             .find(|(i, _)| i == id)
-            .with_context(|| format!("找不到回滚记录 {id}"))?,
+            .with_context(|| format!("Rollback journal {id} not found"))?,
         None => journals
             .into_iter()
             .find(|(_, j)| !j.undone)
-            .context("没有可以撤销的恢复记录")?,
+            .context("No restore records available to undo")?,
     };
     let dir = rollback_root(&env.home).join(&id);
-    ui::title(&format!("撤销恢复 {id}（来自快照 {}）", journal.snapshot));
+    ui::title(&format!("Undo restore {id} (from snapshot {})", journal.snapshot));
     let pending: Vec<usize> = (0..journal.entries.len())
         .filter(|&i| !journal.entries[i].is_undone())
         .collect();
     if pending.is_empty() {
-        ui::ok("这次恢复已经全部撤销，没有需要处理的内容");
+        ui::ok("This restore has already been fully undone; nothing to do");
         return Ok(());
     }
     if journal.undone {
-        ui::warn("这次恢复已经撤销过了，将再次处理尚未撤销的项目");
+        ui::warn("This restore was already undone; re-checking any remaining entries");
     }
     let mut actionable = 0;
     for &i in &pending {
@@ -754,11 +762,11 @@ pub fn undo(env: &Env, id: Option<&str>, dry_run: bool, yes: bool) -> Result<()>
         }
     }
     if dry_run {
-        ui::dim("（--dry-run：未做任何修改）");
+        ui::dim("(--dry-run: no changes made)");
         return Ok(());
     }
-    if actionable > 0 && !yes && !ui::confirm("确认撤销?", false)? {
-        ui::warn("已取消");
+    if actionable > 0 && !yes && !ui::confirm("Confirm undo?", false)? {
+        ui::warn("Cancelled");
         return Ok(());
     }
     let mut failures = 0;
@@ -779,14 +787,18 @@ pub fn undo(env: &Env, id: Option<&str>, dry_run: bool, yes: bool) -> Result<()>
     let text = serde_json::to_string_pretty(&journal)?;
     fsutil::write_file(&dir.join(JOURNAL), text.as_bytes(), Some(0o600))?;
     if failures > 0 {
-        bail!("撤销过程中有 {failures} 项失败，修复后重新运行 timepill undo 会重试这些项目");
+        let word = if failures == 1 { "entry" } else { "entries" };
+        bail!(
+            "{failures} {word} failed during undo; fix the issue and re-run `timepill undo` to retry"
+        );
     }
     if skipped > 0 {
+        let word = if skipped == 1 { "entry was" } else { "entries were" };
         ui::ok(&format!(
-            "已撤销，{skipped} 项在恢复后被修改或无法安全写入，已保留当前内容（如需重新检查这些项目: timepill undo {id}）"
+            "Undone ({skipped} {word} modified after restore or could not be written safely; current contents kept. Re-check with: timepill undo {id})"
         ));
     } else {
-        ui::ok("已撤销。部分系统设置可能需要注销或重启相关应用后生效。");
+        ui::ok("Undone. Some system settings may require logging out or restarting apps to take effect.");
     }
     Ok(())
 }
@@ -896,7 +908,7 @@ mod tests {
         );
         fs::write(h.join(".zshrc"), "edited").unwrap();
         assert!(
-            matches!(plan_file(&env, &dir, ".zshrc", false, hash.as_deref()).unwrap(), FilePlan::Skip(m) if m.contains("已在恢复后被修改"))
+            matches!(plan_file(&env, &dir, ".zshrc", false, hash.as_deref()).unwrap(), FilePlan::Skip(m) if m.contains("modified after restore"))
         );
         // Journals of older versions (no hash) keep the previous behaviour.
         assert_eq!(

@@ -144,17 +144,20 @@ impl Item for Mise {
     }
 
     fn name(&self) -> &str {
-        "mise 运行时"
+        "mise Runtimes"
     }
 
     fn description(&self) -> &str {
-        "mise 全局配置（config.toml、conf.d、.tool-versions），恢复后自动 mise install"
+        "mise global config (config.toml, conf.d, .tool-versions); runs `mise install` on restore"
     }
 
     fn detect(&self, env: &Env) -> Detection {
         let tools = configured_tools(env);
         if tools > 0 {
-            return Detection::found(format!("{tools} 个运行时"));
+            return Detection::found(format!(
+                "{tools} {}",
+                if tools == 1 { "runtime" } else { "runtimes" }
+            ));
         }
         let files: Vec<&str> = std::iter::once("~/.config/mise/config.toml")
             .chain(EXTRA_FILES.iter().copied())
@@ -164,7 +167,7 @@ impl Item for Mise {
             return Detection::found(files.join(", "));
         }
         if env.has("mise") {
-            Detection::missing_because("已安装 mise，但没有全局配置")
+            Detection::missing_because("mise installed, no global config")
         } else {
             Detection::missing()
         }
@@ -180,7 +183,7 @@ impl Item for Mise {
             match query_ls(cx.env, &["--global"]) {
                 Some(t) => t,
                 None => {
-                    cx.warn("mise ls --global --json 读取失败，仅备份配置文件");
+                    cx.warn("`mise ls --global --json` failed; backing up config files only");
                     Vec::new()
                 }
             }
@@ -193,17 +196,21 @@ impl Item for Mise {
         let mut parts = Vec::new();
         if !tools.is_empty() {
             let labels: Vec<String> = tools.iter().map(label).collect();
+            let n = tools.len();
             parts.push(format!(
-                "{} 个运行时（{}）",
-                tools.len(),
+                "{n} {} ({})",
+                if n == 1 { "runtime" } else { "runtimes" },
                 preview(&labels, 4)
             ));
             cx.write_json(ARTIFACT, &MiseState { tools })?;
         }
         if files > 0 {
-            parts.push(format!("{files} 个配置文件"));
+            parts.push(format!(
+                "{files} config {}",
+                if files == 1 { "file" } else { "files" }
+            ));
         }
-        cx.summary(parts.join("，"));
+        cx.summary(parts.join(", "));
         Ok(())
     }
 
@@ -211,7 +218,9 @@ impl Item for Mise {
         cx.restore_files()?;
         let state: MiseState = cx.read_json(ARTIFACT)?.unwrap_or_default();
         if !cx.has_tool("mise") {
-            cx.manual("未找到 mise：先通过 Homebrew 安装 mise（brew install mise），然后运行 mise install");
+            cx.manual(
+                "mise not found: install mise via Homebrew (`brew install mise`), then run `mise install`",
+            );
             return Ok(());
         }
 
@@ -220,7 +229,7 @@ impl Item for Mise {
             // The configuration has been restored: ask mise directly.
             let listed = query_ls(cx.env, &["--global"]);
             if listed.is_none() {
-                cx.warn("无法读取 mise ls --global --json，将直接运行 mise install");
+                cx.warn("Failed to read `mise ls --global --json`; running `mise install` directly");
             }
             listed.map(|tools| {
                 tools
@@ -252,17 +261,20 @@ impl Item for Mise {
             Some(m) if m.is_empty() => {
                 let names: BTreeSet<&str> = state.tools.iter().map(|t| t.name.as_str()).collect();
                 cx.skipped(format!(
-                    "mise 运行时均已安装（{}）",
+                    "All mise runtimes already installed ({})",
                     preview(&names.into_iter().collect::<Vec<_>>(), 6)
                 ));
                 return Ok(());
             }
-            Some(m) => cx.note(format!(
-                "mise 将安装 {} 个运行时: {}",
-                m.len(),
-                preview(m, 8)
-            )),
-            None => cx.note("mise install 将按恢复后的配置安装缺少的运行时"),
+            Some(m) => {
+                let n = m.len();
+                cx.note(format!(
+                    "mise will install {n} {}: {}",
+                    if n == 1 { "runtime" } else { "runtimes" },
+                    preview(m, 8)
+                ));
+            }
+            None => cx.note("`mise install` will install missing runtimes from the restored config"),
         }
         let mut cmd = Cmd::new("mise")
             .arg("install")
@@ -272,7 +284,7 @@ impl Item for Mise {
             cmd = cmd.arg("--yes");
         }
         if !cx.exec(cmd)? {
-            cx.manual("mise install 未全部成功：检查上方输出后在终端重新运行 mise install");
+            cx.manual("`mise install` did not fully succeed: check the output above and re-run `mise install`");
         }
         Ok(())
     }
@@ -365,7 +377,7 @@ mod tests {
                 .respond("mise ls --global --json", Output::ok(LS_FIXTURE)),
         );
         let env = testing::env(home.path(), runner);
-        assert_eq!(Mise.detect(&env).summary, "2 个运行时");
+        assert_eq!(Mise.detect(&env).summary, "2 runtimes");
         let snap = tempfile::tempdir().unwrap();
         let record = testing::backup(&Mise, &env, snap.path()).unwrap();
         let rels: Vec<&str> = record.files.iter().map(|f| f.rel.as_str()).collect();
@@ -380,11 +392,11 @@ mod tests {
         assert!(
             record
                 .summary
-                .starts_with("4 个运行时（github:example/tool 0.9.0、node 24.1.0"),
+                .starts_with("4 runtimes (github:example/tool 0.9.0, node 24.1.0"),
             "{}",
             record.summary
         );
-        assert!(record.summary.ends_with("3 个配置文件"));
+        assert!(record.summary.ends_with("3 config files"));
         assert_eq!(record.artifacts, vec![ARTIFACT]);
     }
 
@@ -434,7 +446,7 @@ mod tests {
         let env = testing::live_env(home.path(), runner.clone());
         let report = testing::restore(&Mise, &env, snap.path(), &record, false).unwrap();
         assert!(runner.interactive_calls().is_empty());
-        assert!(report.skipped.iter().any(|s| s.contains("均已安装")));
+        assert!(report.skipped.iter().any(|s| s.contains("already installed")));
     }
 
     #[test]
@@ -455,7 +467,7 @@ mod tests {
             "{:?}",
             report.planned
         );
-        assert_eq!(report.notes, vec!["mise 将安装 1 个运行时: uv 0.9.1"]);
+        assert_eq!(report.notes, vec!["mise will install 1 runtime: uv 0.9.1"]);
     }
 
     #[test]

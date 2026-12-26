@@ -58,7 +58,7 @@ impl HostInfo {
         } else if !self.machine.is_empty() {
             &self.machine
         } else {
-            "未知机型"
+            "Unknown model"
         }
     }
 
@@ -85,7 +85,7 @@ pub struct ItemRecord {
     pub group: Group,
     pub name: String,
     pub status: ItemStatus,
-    /// Short human readable summary, e.g. "152 个 formula，12 个 tap".
+    /// Short human readable summary, e.g. "152 formulae, 12 taps".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub summary: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -140,19 +140,22 @@ impl ItemRecord {
         }
         let mut parts = Vec::new();
         if !self.files.is_empty() {
-            parts.push(format!("{} 个文件", self.files.len()));
+            let n = self.files.len();
+            parts.push(format!("{n} {}", if n == 1 { "file" } else { "files" }));
         }
         if !self.defaults.is_empty() {
+            let domains = self.defaults.len();
             let keys: usize = self.defaults.iter().map(|d| d.keys.len()).sum();
             parts.push(format!(
-                "{} 个偏好设置域 / {keys} 个键",
-                self.defaults.len()
+                "{domains} {} / {keys} {}",
+                if domains == 1 { "preference domain" } else { "preference domains" },
+                if keys == 1 { "key" } else { "keys" },
             ));
         }
         if !self.artifacts.is_empty() {
             parts.push(self.artifacts.join(", "));
         }
-        parts.join("，")
+        parts.join(", ")
     }
 }
 
@@ -204,13 +207,16 @@ impl Manifest {
     pub fn load(snapshot_dir: &Path) -> Result<Manifest> {
         let path = snapshot_dir.join(MANIFEST_FILE);
         let text = fs::read_to_string(&path).with_context(|| {
-            format!("无法读取 {}（这是一个 timepill 快照吗？）", path.display())
+            format!(
+                "Failed to read {} (is this a timepill snapshot?)",
+                path.display()
+            )
         })?;
-        let manifest: Manifest =
-            serde_json::from_str(&text).with_context(|| format!("无法解析 {}", path.display()))?;
+        let manifest: Manifest = serde_json::from_str(&text)
+            .with_context(|| format!("Failed to parse {}", path.display()))?;
         if manifest.format > FORMAT_VERSION {
             bail!(
-                "快照格式版本 {} 比当前 timepill 支持的版本 {} 新，请升级 timepill",
+                "Snapshot format version {} is newer than supported version {}; please upgrade timepill",
                 manifest.format,
                 FORMAT_VERSION
             );
@@ -248,13 +254,13 @@ mod tests {
         let mut m = m;
         m.partial = true;
         m.host.machine_id = "0123456789abcdef".into();
-        m.host.label = "工作 MacBook".into();
+        m.host.label = "Work MacBook".into();
         m.save(tmp.path()).unwrap();
         let m = Manifest::load(tmp.path()).unwrap();
         assert!(m.partial);
         assert_eq!(
             (m.host.display_name(), m.host.short_id()),
-            ("工作 MacBook", "012345")
+            ("Work MacBook", "012345")
         );
     }
 }

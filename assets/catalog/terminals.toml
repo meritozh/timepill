@@ -9,9 +9,9 @@
 id = "terminals.ghostty"
 group = "terminals"
 name = "Ghostty"
-description = "配置文件、主题与着色器"
+description = "Config files, themes, and shaders"
 app = "ghostty"
-notes = ["Ghostty 可用 ⌘⇧, 重新加载配置，部分设置需重启 Ghostty 生效"]
+notes = ["Press ⌘⇧, in Ghostty to reload config; some settings require restarting Ghostty"]
 
 [[item.files]]
 path = "~/.config/ghostty"
@@ -25,9 +25,9 @@ include = ["config", "config.ghostty", "*.conf", "themes/**", "shaders/**"]
 id = "terminals.iterm2"
 group = "terminals"
 name = "iTerm2"
-description = "偏好设置（含配置文件 Profiles、按键映射、配色预设）与动态配置文件"
+description = "Preferences (profiles, keymaps, color presets) and Dynamic Profiles"
 app = "iTerm2"
-notes = ["重新启动 iTerm2 后恢复的设置才会生效"]
+notes = ["Restart iTerm2 for restored settings to take effect"]
 
 [[item.files]]
 path = "~/Library/Application Support/iTerm2/DynamicProfiles"
@@ -68,7 +68,7 @@ exclude_keys = [
 id = "terminals.wezterm"
 group = "terminals"
 name = "WezTerm"
-description = "~/.wezterm.lua 与 ~/.config/wezterm（Lua 配置与配色）"
+description = "~/.wezterm.lua and ~/.config/wezterm (Lua config and color schemes)"
 app = "wezterm-gui"
 
 [[item.files]]
@@ -82,9 +82,9 @@ include = ["**/*.lua", "colors/**"]
 id = "terminals.kitty"
 group = "terminals"
 name = "Kitty"
-description = "kitty.conf、包含的 *.conf、主题与自定义 kitten"
+description = "kitty.conf, included *.conf files, themes, and custom kittens"
 app = "kitty"
-notes = ["在 Kitty 中按 ⌃⌘, 重新加载配置"]
+notes = ["Press ⌃⌘, in Kitty to reload config"]
 
 [[item.files]]
 path = "~/.config/kitty"
@@ -100,7 +100,7 @@ include = ["**/*.conf", "themes/**", "*.py"]
 id = "terminals.alacritty"
 group = "terminals"
 name = "Alacritty"
-description = "alacritty.toml / alacritty.yml 与主题"
+description = "alacritty.toml / alacritty.yml and themes"
 app = "alacritty"
 
 [[item.files]]
@@ -124,9 +124,9 @@ include = ["*.toml", "*.yml", "*.yaml", "themes/**"]
 id = "terminals.warp"
 group = "terminals"
 name = "Warp"
-description = "主题、快捷键、启动配置、工作流与外观偏好（不含账号信息）"
+description = "Themes, keybindings, launch configurations, workflows, and appearance preferences (excludes account info)"
 app = "stable"
-notes = ["登录 Warp 账号后，云端同步的设置可能会覆盖本地外观偏好"]
+notes = ["Signing in to a Warp account may sync cloud settings and overwrite local appearance preferences"]
 
 [[item.files]]
 path = "~/.warp"
@@ -163,10 +163,10 @@ keys = [
 [[item]]
 id = "terminals.terminal-app"
 group = "terminals"
-name = "终端（Terminal.app）"
-description = "描述文件（外观、字体、Shell 行为）与默认/启动描述文件"
+name = "Terminal.app"
+description = "Profiles (appearance, fonts, shell behavior) and default/startup profile settings"
 app = "Terminal"
-notes = ["重新打开终端.app 后恢复的描述文件才会生效（若恢复时它在运行，请先在其他终端中执行恢复）"]
+notes = ["Reopen Terminal.app for restored profiles to take effect (if running during restore, run restore from another terminal)"]
 
 [[item.defaults]]
 domain = "com.apple.Terminal"
@@ -186,9 +186,9 @@ keys = [
 id = "terminals.kaku"
 group = "terminals"
 name = "Kaku"
-description = "kaku.lua 与 AI 助手配置 assistant.toml（不含会话、AI 任务与状态文件）"
+description = "kaku.lua and AI assistant config assistant.toml (excludes sessions, AI jobs, and state files)"
 app = "kaku-gui"
-notes = ["Kaku 的 Shell 集成（~/.config/kaku/zsh）未备份，可运行 `kaku init` 重新安装"]
+notes = ["Kaku shell integration (~/.config/kaku/zsh) is not backed up; run `kaku init` to reinstall it"]
 
 [[item.files]]
 path = "~/.config/kaku"
@@ -201,7 +201,7 @@ include = ["*.lua", "assistant.toml", ".kaku_config_version", "colors/**", "them
 id = "terminals.rio"
 group = "terminals"
 name = "Rio"
-description = "config.toml 与主题"
+description = "config.toml and themes"
 app = "rio"
 
 [[item.files]]
@@ -212,7 +212,7 @@ include = ["config.toml", "themes/**"]
 id = "terminals.tabby"
 group = "terminals"
 name = "Tabby"
-description = "config.yaml（可能含 SSH 主机与密码，默认不备份）"
+description = "config.yaml (may contain SSH hosts/passwords; disabled by default)"
 default = false
 app = "Tabby"
 
@@ -224,7 +224,7 @@ include = ["config.yaml"]
 id = "terminals.hyper"
 group = "terminals"
 name = "Hyper"
-description = ".hyper.js（插件会在 Hyper 启动时按配置自动安装）"
+description = ".hyper.js (plugins auto-install from config on launch)"
 app = "Hyper"
 
 [[item.files]]
@@ -238,7 +238,7 @@ include = [".hyper.js"]
 id = "terminals.wave"
 group = "terminals"
 name = "Wave Terminal"
-description = "settings.json、终端主题、组件与预设（不含连接与会话数据）"
+description = "settings.json, terminal themes, widgets, and presets (excludes connections and session data)"
 app = "Wave"
 
 [[item.files]]

@@ -14,7 +14,7 @@
 id = "editors.zed"
 group = "editors"
 name = "Zed"
-description = "settings.json、keymap.json、tasks.json、debug.json、主题与代码片段（不含 AI 对话、提示词库与数据库）"
+description = "settings.json, keymap.json, tasks.json, debug.json, themes, and snippets (excludes AI chats, prompt library, and databases)"
 
 [[item.files]]
 path = "~/.config/zed"
@@ -28,8 +28,8 @@ include = ["settings.json", "keymap.json", "tasks.json", "debug.json", "themes/*
 id = "editors.vscode"
 group = "editors"
 name = "VS Code"
-description = "settings.json、keybindings.json、tasks.json、mcp.json、代码片段与提示词文件"
-notes = ["VS Code 配置文件（Profiles）的设置已恢复到 User/profiles/；若新机器上没有对应的 Profile，请用『配置文件 → 导入』重新创建"]
+description = "settings.json, keybindings.json, tasks.json, mcp.json, snippets, and prompt files"
+notes = ["VS Code profile settings were restored to User/profiles/; if profiles are missing on a new Mac, recreate them via Profiles → Import"]
 
 [[item.files]]
 path = "~/Library/Application Support/Code/User"
@@ -52,8 +52,8 @@ include = [
 id = "editors.vscode-insiders"
 group = "editors"
 name = "VS Code Insiders"
-description = "settings.json、keybindings.json、tasks.json、mcp.json、代码片段与提示词文件"
-notes = ["VS Code Insiders 配置文件（Profiles）的设置已恢复到 User/profiles/；若新机器上没有对应的 Profile，请用『配置文件 → 导入』重新创建"]
+description = "settings.json, keybindings.json, tasks.json, mcp.json, snippets, and prompt files"
+notes = ["VS Code Insiders profile settings were restored to User/profiles/; if profiles are missing on a new Mac, recreate them via Profiles → Import"]
 
 [[item.files]]
 path = "~/Library/Application Support/Code - Insiders/User"
@@ -76,7 +76,7 @@ include = [
 id = "editors.cursor"
 group = "editors"
 name = "Cursor"
-description = "settings.json、keybindings.json、代码片段与全局 MCP 配置 ~/.cursor/mcp.json"
+description = "settings.json, keybindings.json, snippets, and global MCP config ~/.cursor/mcp.json"
 
 [[item.files]]
 path = "~/Library/Application Support/Cursor/User"
@@ -100,7 +100,7 @@ path = "~/.cursor/mcp.json"
 id = "editors.windsurf"
 group = "editors"
 name = "Windsurf"
-description = "settings.json、keybindings.json、代码片段、MCP 配置与全局规则"
+description = "settings.json, keybindings.json, snippets, MCP config, and global rules"
 
 [[item.files]]
 path = "~/Library/Application Support/Windsurf/User"
@@ -126,7 +126,7 @@ path = "~/.codeium/windsurf/memories/global_rules.md"
 id = "editors.vscodium"
 group = "editors"
 name = "VSCodium"
-description = "settings.json、keybindings.json、tasks.json 与代码片段"
+description = "settings.json, keybindings.json, tasks.json, and snippets"
 
 [[item.files]]
 path = "~/Library/Application Support/VSCodium/User"
@@ -146,7 +146,7 @@ include = [
 id = "editors.antigravity"
 group = "editors"
 name = "Antigravity"
-description = "编辑器设置/快捷键/代码片段（IDE 版；代理配置与 MCP 见命令行分组的 Antigravity 项）"
+description = "IDE settings, keybindings, and snippets (agent config and MCP are in the CLI Tools Antigravity item)"
 
 # Antigravity IDE (VS Code based) user directory. Antigravity 2.x (agent app)
 # keeps no editor settings here — only Chromium state, which is not listed.
@@ -170,7 +170,7 @@ include = [
 id = "editors.sublime-text"
 group = "editors"
 name = "Sublime Text"
-description = "Packages/User 中的设置、快捷键、代码片段、构建系统与配色（Package Control 会按设置自动补装插件）"
+description = "Settings, keymaps, snippets, build systems, and color schemes in Packages/User (Package Control auto-installs listed packages)"
 app = "sublime_text"
 
 [[item.files]]

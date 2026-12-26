@@ -3,151 +3,132 @@
 </p>
 
 <p align="center">
-  把你的 Mac 环境装进"时间胶囊"：备份应用清单、系统设置、工具链与终端配置，在新 Mac 上一键恢复。
+  Pack your Mac setup into a time capsule: back up your apps, system settings, toolchains, and terminal configs, then restore them on a new Mac in one command.
 </p>
 
-备份同步到你自己的**私有 Git 仓库**（像 apple-ship 的 vault）：配置里的密钥与 SSH 密钥原样保存，换新 Mac 后直接可用；**历史、会话、聊天、浏览器等隐私数据不备份**。
+Backups sync to your own **private Git repository** (like apple-ship's vault): secrets inside config files and SSH keys are preserved verbatim so everything works immediately on a new Mac, while **histories, sessions, chats, browser data, and other private data are never backed up**.
 
 ```
-timepill            # 首次运行：配置向导（按分组选择要备份的内容）
-timepill backup     # 备份，并 commit + push 到私有仓库
-timepill restore    # 一键恢复（交互选择）；加 --yes 全部恢复，加 --dry-run 只预演
-timepill restore --repo git@github.com:you/mac-backup.git   # 新 Mac：克隆私有仓库后恢复
+timepill            # First run: setup wizard (select groups to back up)
+timepill backup     # Create a snapshot, then commit + push to your private repo
+timepill restore    # Interactive restore; pass --yes to restore all, --dry-run to preview
+timepill restore --repo git@github.com:you/mac-backup.git   # New Mac: clone private repo and restore
 ```
 
-## 安装
+## Installation
 
 ```bash
 cargo install --path .
 ```
 
-每次备份时，timepill 会把自身二进制复制到备份目录的 `bin/timepill`，并写入一份说明
-（`README.md`；如果目录里已有你自己的 `README.md`，则写成 `README-timepill.md`），
-新 Mac 上无需先装 Rust 就能直接运行它来恢复。
+On every backup, timepill copies its own binary to `bin/timepill` inside the backup directory and writes a short guide (`README.md`, or `README-timepill.md` if you already have your own `README.md`), so you can restore on a brand-new Mac without installing Rust first.
 
-## 首次使用
+## Getting Started
 
-运行 `timepill`（或 `timepill init`）进入向导：
+Run `timepill` (or `timepill init`) to launch the setup wizard:
 
-1. 选择备份保存位置：**私有 Git 仓库**（推荐，输入仓库地址与本地克隆目录，默认 `~/timepill-backups`，会立即克隆）、
-   本地目录、iCloud 云盘或自定义路径；
-2. timepill 检测本机环境，按**分组**列出检测到的内容，勾选需要备份的分组；
-3. 可选：逐项微调每个分组包含的项目；
-4. 配置保存在 `~/.config/timepill/config.toml`，之后 `timepill backup` 直接按配置备份。
+1. Choose a backup destination: **private Git repository** (recommended — enter the repo URL and local clone path, default `~/timepill-backups`, cloned right away), a local directory, iCloud Drive, or a custom path;
+2. timepill scans your Mac and lists detected items by **group** so you can toggle what to back up;
+3. Optional: fine-tune individual items within each group;
+4. Configuration is saved to `~/.config/timepill/config.toml`; future `timepill backup` runs use it automatically.
 
-非交互方式：`timepill init --all --repo git@github.com:you/mac-backup.git --yes`
-或 `timepill init --groups shell,cli,terminals --yes`（不同步）。
+Non-interactive setup: `timepill init --all --repo git@github.com:you/mac-backup.git --yes`
+or `timepill init --groups shell,cli,terminals --yes` (local only).
 
-## 私有仓库同步
+## Private Repository Sync
 
-像 apple-ship 的 vault 一样，备份目录是一个私有 Git 仓库的本地克隆：
+Like apple-ship's vault, the backup directory is a local clone of a private Git repository:
 
-- 先在 GitHub（或其他 Git 服务）上建一个**私有**仓库，`timepill init` 时填入地址；
-- `timepill backup`：先 `git pull` 拿到其他 Mac 的快照，备份后 `git commit` + `git push`；
-  快照目录名带有本机 id 后缀，多台 Mac 同时推送时自动 rebase；`bin/timepill`、README 等共享文件冲突时以本机版本为准，
-  rebase 失败会立即中止（不会让仓库停在 rebase 中途），快照留在本地提交里，下次 `timepill sync` 再推送；
-- 提交时会强制加入快照中的所有文件，不受全局或子目录 `.gitignore`（如 `*.pem`）影响；
-- `timepill restore`：先拉取最新快照（`--dry-run` 时不拉取；仓库无法访问时会提示并使用本地已有的快照）；
-  新 Mac 上用 `timepill restore --repo <地址>` 先克隆再恢复（需要能访问该仓库，例如先 `gh auth login` 并使用 HTTPS 地址）；
-  `--from <目录>`（U 盘、单个快照目录）不会触发同步；
-- `timepill sync`：手动同步（例如上次推送时离线）；
-- 推送前会用 `gh` 检查仓库可见性，**公开仓库会拒绝推送**；无法确认时给出警告；
-- 本地克隆目录权限为 0700（备份中有密钥）；手动 `git clone` 的目录会在下一次 timepill 操作时收紧为 0700；
-- 沙盒模式（`--home`）不会克隆或推送远程仓库（本地路径的仓库除外，便于演练）。
+- Create a **private** repository on GitHub (or another Git host) and enter its URL during `timepill init`;
+- `timepill backup`: runs `git pull` first to fetch snapshots from other Macs, then commits and pushes the new snapshot. Each snapshot directory includes a machine ID suffix, and concurrent pushes from multiple Macs rebase automatically (resolving shared files like `bin/timepill` and `README.md` in favor of the local copy). If a rebase fails, it is immediately aborted so the repo is never left mid-rebase; the snapshot stays committed locally for the next `timepill sync`;
+- All snapshot files are force-staged so global or nested `.gitignore` rules (e.g. `*.pem`) never silently drop backed-up files;
+- `timepill restore`: pulls the latest snapshots first (skipped on `--dry-run`; if the remote is unreachable, warns and uses existing local snapshots). On a new Mac, run `timepill restore --repo <url>` to clone and restore (requires repo access, e.g. `gh auth login` with an HTTPS URL). Passing `--from <dir>` alone (such as a USB drive or a single snapshot directory) does not trigger Git sync;
+- `timepill sync`: manually sync with the remote repository (e.g. after being offline);
+- Before pushing, timepill checks repository visibility via `gh` and **refuses to push to public repositories** (warns if visibility cannot be verified);
+- The local clone directory uses mode `0700` (since backups contain secrets); a manually cloned repo is tightened to `0700` on the next timepill operation;
+- Sandbox mode (`--home`) never clones from or pushes to remote repositories (local-path repositories are still allowed for rehearsals).
 
-## 分组
+## Groups
 
-| 分组 (`--groups`) | 内容 | 恢复方式 |
+| Group (`--groups`) | Contents | How it restores |
 |---|---|---|
-| `homebrew` | taps 与主动安装的 formula（命令行工具） | 缺少 Homebrew 时询问后安装，再只安装缺失的 formula |
-| `apps` | /Applications 中的应用：Homebrew Cask / App Store / 手动安装 | Cask 自动安装；App Store 应用用 `mas`（需登录）或给出链接清单；手动安装的应用尽量匹配到 Cask，否则列入待办 |
-| `devtools` | rustup 工具链、cargo 全局工具、mise 运行时、npm/pnpm/bun 全局包、uv 工具等 | 按依赖顺序安装缺失的部分 |
-| `shell` | zsh / bash / fish / nushell 配置、starship 等提示符 | 写回配置文件 |
-| `cli` | git、tmux、neovim、vim、yazi、btop、lazygit、gh、AI 编程 CLI 等的配置，以及 **SSH 密钥与配置**（`~/.ssh`，不含 `authorized_keys`） | 写回配置文件；`~/.ssh` 恢复为 0700，私钥 0600 |
-| `terminals` | Ghostty、iTerm2、WezTerm、Kitty、Alacritty、Warp、Terminal.app、Kaku 等 | 写回配置文件 / 合并偏好设置 |
-| `editors` | Zed、VS Code（含 Insiders）、Cursor、Windsurf、VSCodium、Antigravity、Sublime 的设置、快捷键、代码片段与扩展列表 | 写回配置并安装缺失扩展 |
-| `macos` | 程序坞、触发角、访达、键盘与快捷键、触控板、鼠标、外观、菜单栏、截屏、台前调度、语言与地区等 | 只合并备份的键（不会清空其他设置），并重启 Dock/Finder 等使其生效 |
+| `homebrew` | Taps and explicitly installed formulae (CLI tools) | Prompts to install Homebrew if missing, then installs only missing formulae |
+| `apps` | Apps in `/Applications`: Homebrew Casks, App Store, and manually installed apps | Installs missing Casks automatically; installs App Store apps via `mas` (requires sign-in) or lists App Store links; matches manual apps to Casks where possible and lists the rest |
+| `devtools` | rustup toolchains, cargo global tools, mise runtimes, npm/pnpm/bun global packages, uv tools | Installs missing components in dependency order |
+| `shell` | zsh / bash / fish / nushell configs, prompts (Starship, etc.) | Writes config files back |
+| `cli` | Configs for git, tmux, neovim, vim, yazi, btop, lazygit, gh, AI coding CLIs, plus **SSH keys & config** (`~/.ssh`, excluding `authorized_keys`) | Writes config files back; restores `~/.ssh` as `0700` and private keys as `0600` |
+| `terminals` | Ghostty, iTerm2, WezTerm, Kitty, Alacritty, Warp, Terminal.app, Kaku, etc. | Writes config files / merges preferences |
+| `editors` | Settings, keybindings, snippets, and extension lists for Zed, VS Code (incl. Insiders), Cursor, Windsurf, VSCodium, Antigravity, Sublime Text | Writes configs and installs missing extensions |
+| `macos` | Dock, Hot Corners, Finder, keyboard & shortcuts, trackpad, mouse, appearance, menu bar, screenshots, Stage Manager, language & region, etc. | Merges only backed-up keys (never wipes other settings) and restarts Dock/Finder as needed |
 
-列出的是 timepill 支持的工具，本机没有安装的会显示"未检测到"并跳过；`timepill status` 查看每个项目在本机的检测结果与启用状态。
+Items not installed on your Mac show as "not detected" and are skipped. Run `timepill status` to see detection results and enabled status for every item.
 
-## 命令
+## Commands
 
-| 命令 | 说明 |
+| Command | Description |
 |---|---|
-| `timepill init [--repo URL]` | 配置向导（重新选择分组 / 项目 / 备份位置 / 私有仓库） |
-| `timepill backup [--groups a,b] [-o DIR] [-m 备注]` | 备份（设置了仓库时自动 commit + push；`-o` 写到其他目录时不同步） |
-| `timepill restore [快照] [--repo URL] [--from DIR] [--groups ..] [--items ..] [--dry-run] [--yes]` | 恢复（默认最新的完整快照；`--from` 可以是备份目录或单个快照目录） |
-| `timepill sync` | 与私有仓库同步 |
-| `timepill list` / `timepill show [快照]` | 列出快照 / 查看详情（含脱敏、排除记录） |
-| `timepill status` | 检测结果与启用状态 |
-| `timepill undo [ID]` | 撤销最近一次恢复对文件和系统设置的修改 |
-| `timepill prune --keep N` | 只保留本机最近 N 个完整快照 |
+| `timepill init [--repo URL]` | Setup wizard (groups, items, backup location, private repo) |
+| `timepill backup [--groups a,b] [-o DIR] [-m MSG]` | Create a backup (auto commit + push when `repo` is set; `-o` skips sync) |
+| `timepill restore [SNAPSHOT] [--repo URL] [--from DIR] [--groups ..] [--items ..] [--dry-run] [--yes]` | Restore from a snapshot (defaults to latest full snapshot; `--from` accepts a backup root or snapshot dir) |
+| `timepill sync` | Sync with the private Git repository |
+| `timepill list` / `timepill show [SNAPSHOT]` | List snapshots / inspect snapshot details (including redactions and exclusions) |
+| `timepill status` | Show detection results and enabled items |
+| `timepill undo [ID]` | Revert files and system settings changed by the most recent restore |
+| `timepill prune --keep N` | Keep only the latest N full snapshots for this Mac |
 
-退出码：`0` 成功；`1` 出错；`3` 部分项目失败（详见输出末尾的汇总）。
+Exit codes: `0` success; `1` error; `2` invalid arguments; `3` partial failure (some items failed; see summary at the end).
 
-## 隐私与密钥
+## Privacy & Secrets
 
-timepill 采用**白名单**：只读取目录中明确列出的配置文件与偏好设置键。
+timepill uses an **allowlist**: only explicitly listed config files and preference keys are ever read.
 
-**会备份**（备份目录必须是私有的）：
+**Backed up** (keep your backup directory private):
 
-- 配置文件里的 API Key、令牌、密码等**原样保存**，新 Mac 上恢复后直接可用；
-- `~/.ssh` 中的私钥、公钥、`config` 与 `known_hosts`（「SSH 密钥与配置」项，可在向导中取消）；
-  `authorized_keys` 不备份——它决定谁能登录这台 Mac，应在每台机器上单独设置；`~/.ssh` 中指向其他位置的符号链接
-  （如 `~/.aws/credentials`）按普通规则处理，不会被带进来。恢复后 `~/.ssh` 为 0700，私钥为 0600。
+- API keys, tokens, and passwords inside config files are **stored verbatim** so restored tools work immediately on a new Mac;
+- Private keys, public keys, `config`, and `known_hosts` under `~/.ssh` (the "SSH Keys & Config" item, which can be deselected in the wizard). `authorized_keys` is never backed up — it controls inbound access to a specific Mac and should be configured per machine. Symlinks inside `~/.ssh` pointing elsewhere (e.g. `~/.aws/credentials`) are checked under normal privacy rules and excluded. On restore, `~/.ssh` is set to `0700` and private keys to `0600`.
 
-**永不备份**：
+**Never backed up**:
 
-- **隐私数据**：所有 shell / 编辑器历史、会话、`fish_variables`、AI 工具的对话记录、
-  `~/Library` 下的邮件 / 信息 / Safari / 容器数据、数据库（`*.sqlite` `*.db`）、日志、缓存等，任何项目都不能覆盖；
-- **其他登录凭据文件**：`~/.gnupg`、`~/.aws`、`~/.kube`、`~/.docker`、`gh/hosts.yml`、`.netrc`、`.git-credentials`、
-  钥匙串、各类 credentials / token / secret 文件、AI 工具的登录状态等（换新 Mac 后重新登录即可）；
-- 二进制文件、超过 1 MB 的文件；指向隐私路径或目录之外的符号链接不会被跟随；
-- **系统偏好设置**只保存白名单中的键，最近使用项、历史、窗口位置、账户、许可证等键会被过滤；
-- 不记录电脑名称（常包含真实姓名）与硬件序列号，只记录机型、系统版本，以及首次配置时随机生成的
-  本机 id（`machine_id`）和可自行修改的标签（`machine_label`，默认是机型），用于区分多台 Mac 的快照。
+- **Private data**: shell and editor histories, sessions, `fish_variables`, AI chat transcripts, Mail / Messages / Safari / Containers under `~/Library`, databases (`*.sqlite`, `*.db`), logs, caches, etc. No item can override these rules;
+- **Other login credentials**: `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `gh/hosts.yml`, `.netrc`, `.git-credentials`, Keychains, credential/token/secret files, AI CLI login states (just sign in again on the new Mac);
+- Binary files and files larger than 1 MB; symlinks pointing to private paths or outside the target directory are not followed;
+- **System preferences** only export allowlisted keys; recent items, histories, window frames, accounts, and licenses are filtered out;
+- Computer names (which often contain your real name) and hardware serial numbers are never recorded — only hardware model, macOS version, a random per-install `machine_id`, and an editable `machine_label` (defaulting to the hardware model) to distinguish multiple Macs.
 
-如果备份要放在不完全可信的位置，可以打开脱敏（此时 SSH 私钥也不再备份，只保留 config / known_hosts / 公钥）：
-配置文件中的疑似密钥会被替换为 `<timepill:redacted>`
-（覆盖 API Key / 令牌格式、`KEY=` 赋值、`--api-key` 参数、`.npmrc` 认证、URL 中的密码、Webhook 地址等，
-基于规则与启发式，尽力而为）。恢复时若本机文件中已有对应的值会按上下文自动填回，否则列入"需要你手动完成"；
-Shell 配置中无法填回的值写成占位符 `TIMEPILL_REDACTED_PLEASE_FILL_IN`，不会让 `.zshrc` 出现语法错误。
+If you store backups in a less-trusted location, you can enable secret redaction (which also skips SSH private keys, keeping only `config`, `known_hosts`, and public keys). Suspected secrets are replaced with `<timepill:redacted>` (covering API keys/tokens, `KEY=` assignments, `--api-key` flags, `.npmrc` auth, URL passwords, webhook URLs, etc., on a best-effort heuristic basis). On restore, matching live secrets already present on disk are merged back automatically by context; unresolved values are listed under manual steps (and written as `TIMEPILL_REDACTED_PLEASE_FILL_IN` in shell startup files so `.zshrc` stays syntactically valid).
 
 ```toml
 [privacy]
-redact_secrets = true            # 默认 false：原样保存到私有仓库
-exclude = [".config/work/**"]    # 额外的排除规则（相对 HOME 的 glob）
+redact_secrets = true            # default: false (store verbatim in private repo)
+exclude = [".config/work/**"]    # extra deny globs relative to HOME
 ```
 
-`timepill show` 可查看每个快照排除了哪些文件。
+Run `timepill show` to inspect excluded files and redactions for any snapshot.
 
-## 恢复
+## Restoring
 
 ```bash
-timepill restore --dry-run     # 先预演，看看会做什么
-timepill restore               # 交互选择分组/项目，确认后执行
-timepill restore --yes         # 一键全部恢复
-timepill restore --from /Volumes/U盘/timepill-backups   # 从其他位置恢复
+timepill restore --dry-run     # Preview what would happen
+timepill restore               # Interactively pick groups/items and confirm
+timepill restore --yes         # Restore everything without prompting
+timepill restore --from /Volumes/USB/timepill-backups   # Restore from another location
 ```
 
-- 顺序：Homebrew → 应用 → 工具链与全局包 → Shell → 命令行工具 → 终端 → 编辑器 → 系统设置；
-- 幂等：已安装 / 已一致的内容会跳过，可以反复运行；只安装缺失的软件，不升级、不卸载任何已有软件
-  （Homebrew 使用 `brew tap` / `brew install` 逐项安装，不使用 `brew bundle`，因此 `brew.env` 中的清理设置不会生效）；
-- 配置文件中的绝对路径（如 `/Users/旧用户名/...`）会自动改写为新机器的 HOME；
-- 目标文件**或其上级目录**是符号链接（例如由 dotfiles 仓库或 GNU stow 管理）时不会覆盖；
-- 已存在的文件不会因恢复而放宽权限；
-- 某些项目失败时，结尾会给出只重试这些项目的命令（指向同一个快照）；
-- 被覆盖的文件和偏好设置会先保存到 `~/.local/state/timepill/rollback/`，可用 `timepill undo` 撤销。
-  撤销只还原 timepill 改动过的文件和偏好设置键；恢复之后你又修改过的文件 / 键会被跳过并保留当前内容；
-- 多台 Mac 共用一个备份目录（如 iCloud 云盘）时，默认恢复最新的完整快照，并提示它来自哪台 Mac；
-  交互模式下会询问要恢复哪台 Mac 的快照。`--groups` 生成的部分快照不会被当作默认快照；
-- 新 Mac 上没有配置文件时，会依次在 `~/timepill-backups` 和 iCloud 云盘的 `timepill` 目录中查找快照；
-- `--dry-run` 在全新的 Mac 上也会给出完整计划（例如先安装 Homebrew，再安装 Cask 与 App Store 应用）；
-- 无法自动完成的步骤（App Store 登录、手动下载的应用等）会在最后汇总列出。
+- Order: Homebrew → Applications → Dev Toolchains → Shell → CLI Tools → Terminals → Editors → macOS Settings;
+- Idempotent: already-installed packages and up-to-date files are skipped, so you can re-run safely. Only missing packages are installed — existing software is never upgraded or uninstalled (Homebrew installs explicitly with `brew tap` / `brew install` rather than `brew bundle`, so cleanup flags in `brew.env` are never triggered);
+- Absolute home paths in config files (e.g. `/Users/oldname/...`) are automatically rewritten to the new Mac's `HOME`;
+- Target files **or parent directories** that are symlinks (e.g. managed by a dotfiles repo or GNU Stow) are never overwritten;
+- Overwriting an existing file never widens its permissions;
+- If any items fail, the summary prints an exact retry command scoped to just those items and that snapshot;
+- Overwritten files and preference keys are journaled in `~/.local/state/timepill/rollback/` so you can run `timepill undo`. Undo only reverts files and preference keys that timepill modified and leaves any edits you made after restoring intact;
+- When multiple Macs share a backup directory (such as iCloud Drive), restore defaults to the latest full snapshot and notes which Mac it came from; in interactive mode it prompts you to pick the Mac. Partial snapshots created with `--groups` are never chosen as the default when a full snapshot exists;
+- On a new Mac with no config file yet, timepill checks `~/timepill-backups` and then `iCloud Drive/timepill`;
+- `--dry-run` produces a complete plan even on a fresh Mac (e.g. planning Homebrew first, then Casks and App Store apps);
+- Steps that cannot be automated (App Store sign-in, manually downloaded apps, etc.) are summarized at the end.
 
-## 自定义备份项
+## Custom Items
 
-在 `config.toml` 中添加 `[[custom]]`，格式与内置目录（`assets/catalog/*.toml`）相同：
+Add `[[custom]]` entries to `config.toml` using the same schema as the built-in catalog (`assets/catalog/*.toml`):
 
 ```toml
 [[custom]]
@@ -157,30 +138,30 @@ name = "My Tool"
 
 [[custom.files]]
 path = "~/.config/mytool"
-include = ["*.toml", "themes/**"]   # 目录必须给出白名单
+include = ["*.toml", "themes/**"]   # directories require an include allowlist
 
 [[custom.defaults]]
 domain = "com.example.MyApp"
 keys = ["Theme", "FontSize"]
 ```
 
-## 测试 / 沙盒
+## Testing / Sandbox
 
-- `--dry-run`：只显示计划，不做任何修改；
-- `--home DIR`（或环境变量 `TIMEPILL_HOME`）：把 DIR 当作 HOME，文件读写都在其中，并且**不会执行**任何安装命令或系统设置修改。
+- `--dry-run`: show the plan without modifying anything;
+- `--home DIR` (or `TIMEPILL_HOME`): treat `DIR` as `HOME` — all file reads/writes stay under `DIR`, and no install commands or system preference changes are executed.
 
 ```bash
 cargo test
-timepill --home /tmp/fake-home restore --from ~/timepill-backups --yes   # 安全的恢复演练
+timepill --home /tmp/fake-home restore --from ~/timepill-backups --yes   # safe restore rehearsal
 ```
 
-## 限制
+## Limitations
 
-- 仅支持 macOS；
-- 备份包含密钥与 SSH 私钥：仓库必须保持私有，本地克隆也请勿放在共享目录中；
-- 仓库可见性检查依赖 `gh`（仅 GitHub）；其他 Git 服务需要自己确认仓库是私有的；
-- App Store 应用的自动安装依赖 `mas` 与 App Store 登录状态；
-- 需要 sudo 的设置（电源管理、主机名等）、登录项等不在备份范围内；
-- 部分系统设置需要注销或重启后才能完全生效；
-- 写入辅助功能等受保护的偏好设置可能需要为终端开启「完全磁盘访问权限」，被拒绝时会列入手动步骤；
-- Zed 扩展无法通过命令行安装，恢复时会给出可直接粘贴到 settings.json 的 `auto_install_extensions` 配置。
+- macOS only;
+- Backups include config secrets and SSH private keys: keep your repository private and do not place the local clone in a shared folder;
+- Repository visibility checks require `gh` (GitHub only); for other Git hosts, verify repository privacy yourself;
+- Automatic App Store installs require `mas` and an active App Store sign-in;
+- Settings requiring `sudo` (power management, hostname, etc.) and Login Items are out of scope;
+- Some macOS settings require logging out or restarting to fully take effect;
+- Writing protected preference domains (such as Accessibility) may require granting Full Disk Access to your terminal; denied domains are listed as manual steps;
+- Zed has no CLI for installing extensions, so restore prints an `auto_install_extensions` snippet you can paste into `settings.json`.

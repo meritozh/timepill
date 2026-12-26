@@ -10,139 +10,142 @@ use crate::modules::Group;
 #[command(
     name = "timepill",
     version,
-    about = "⏳ 备份并一键恢复你的 Mac 环境：应用清单、系统设置、工具链与终端配置（不含隐私数据）",
+    about = "⏳ Back up and restore your Mac setup in one command: apps, system settings, toolchains, and terminal configs (without private data)",
     long_about = None,
-    after_help = "首次运行 `timepill` 会进入配置向导，按分组选择需要备份的内容。\n常用: timepill backup | timepill restore | timepill restore --dry-run | timepill list\n退出码: 0 成功；1 出错中止；2 参数错误；3 已完成但有项目失败"
+    after_help = "Running `timepill` for the first time launches the setup wizard to choose what to back up by group.\nCommon commands: timepill backup | timepill restore | timepill restore --dry-run | timepill list\nExit codes: 0 success; 1 error; 2 invalid arguments; 3 completed with some failed items"
 )]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
 
-    /// 把 DIR 当作 HOME（沙盒/测试用）：文件读写都在 DIR 下，且不会执行任何安装命令或修改系统设置
+    /// Treat DIR as HOME (sandbox/testing): all file reads/writes stay under DIR, and no install commands or system setting changes are executed
     #[arg(long, global = true, env = "TIMEPILL_HOME", value_name = "DIR")]
     pub home: Option<PathBuf>,
 
-    /// 配置文件路径（默认 ~/.config/timepill/config.toml）
+    /// Path to config file (default: ~/.config/timepill/config.toml)
     #[arg(long, global = true, value_name = "FILE")]
     pub config: Option<PathBuf>,
 
-    /// 显示更多细节
+    /// Show more details
     #[arg(short, long, global = true)]
     pub verbose: bool,
 }
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// 配置向导：选择备份位置，并按分组选择需要备份的内容
+    /// Setup wizard: choose backup location and select groups to back up
     Init(InitArgs),
-    /// 立即备份（尚未配置时会先进入向导）
+    /// Create a backup now (runs the setup wizard first if not configured)
     Backup(BackupArgs),
-    /// 从快照一键恢复
+    /// Restore your Mac setup from a snapshot
     Restore(RestoreArgs),
-    /// 列出所有快照
+    /// List all snapshots
     List(ListArgs),
-    /// 查看快照详情（包含隐私过滤记录）
+    /// Show snapshot details (including privacy filter records)
     Show(ShowArgs),
-    /// 查看各分组与项目在本机的检测结果与启用状态
+    /// Show detection results and enabled status for each group and item on this Mac
     Status,
-    /// 撤销最近一次恢复（还原被覆盖的文件与系统设置）
+    /// Undo the most recent restore (reverts overwritten files and system settings)
     Undo(UndoArgs),
-    /// 删除本机的旧快照，只保留最近 N 个完整快照
+    /// Remove old snapshots from this Mac, keeping only the latest N full snapshots
     Prune(PruneArgs),
-    /// 与私有 Git 仓库同步（拉取其他 Mac 的快照，推送未推送的快照）
+    /// Sync with the private Git repository (pull other Macs' snapshots, push unpushed snapshots)
     Sync,
 }
 
 #[derive(Args, Debug)]
 pub struct InitArgs {
-    /// 非交互：选择所有分组
+    /// Non-interactive: select all groups
     #[arg(long, conflicts_with = "groups")]
     pub all: bool,
-    /// 非交互：选择这些分组（逗号分隔）
+    /// Non-interactive: select these groups (comma-separated)
     #[arg(long, value_delimiter = ',', value_enum)]
     pub groups: Option<Vec<Group>>,
-    /// 备份保存位置（设置 --repo 时是仓库的本地克隆目录）
+    /// Backup directory (local clone path when --repo is set)
     #[arg(long, value_name = "DIR")]
     pub backup_dir: Option<String>,
-    /// 私有 Git 仓库地址（备份后自动 commit + push，恢复前自动 pull）
+    /// Private Git repository URL (auto commit + push on backup, auto pull on restore)
     #[arg(long, value_name = "URL")]
     pub repo: Option<String>,
-    /// 不询问，直接保存（配合 --all / --groups）
+    /// Save without prompting (use with --all / --groups)
     #[arg(short, long)]
     pub yes: bool,
 }
 
 #[derive(Args, Debug)]
 pub struct BackupArgs {
-    /// 只备份这些分组（逗号分隔）
+    /// Back up only these groups (comma-separated)
     #[arg(long, value_delimiter = ',', value_enum)]
     pub groups: Option<Vec<Group>>,
-    /// 保存到指定目录（覆盖配置中的 backup_dir）
+    /// Save to a specific directory (overrides backup_dir in config)
     #[arg(short, long, value_name = "DIR")]
     pub output: Option<PathBuf>,
-    /// 为这次快照添加备注
+    /// Add a note/message to this snapshot
     #[arg(short, long)]
     pub message: Option<String>,
 }
 
 #[derive(Args, Debug)]
 pub struct RestoreArgs {
-    /// 快照名称或路径（默认最新的完整快照）
+    /// Snapshot name or path (defaults to the latest full snapshot)
     pub snapshot: Option<String>,
-    /// 备份目录或某个快照目录（例如从 U 盘或 iCloud 恢复时）
+    /// Backup directory or a specific snapshot directory (e.g. from a USB drive or iCloud)
     #[arg(long, value_name = "DIR")]
     pub from: Option<PathBuf>,
-    /// 从私有 Git 仓库恢复：先克隆（或拉取）到本地备份目录（--from 可指定克隆位置）
+    /// Restore from a private Git repository: clone (or pull) into the local backup directory (--from sets the clone path)
     #[arg(long, value_name = "URL")]
     pub repo: Option<String>,
-    /// 只恢复这些分组（逗号分隔）
+    /// Restore only these groups (comma-separated)
     #[arg(long, value_delimiter = ',', value_enum)]
     pub groups: Option<Vec<Group>>,
-    /// 只恢复这些项目 id（逗号分隔，见 `timepill show`）
+    /// Restore only these item IDs (comma-separated; see `timepill show`)
     #[arg(long, value_delimiter = ',')]
     pub items: Option<Vec<String>>,
-    /// 预演：只显示将要做什么，不做任何修改
+    /// Dry run: show what would be done without making any changes
     #[arg(short = 'n', long)]
     pub dry_run: bool,
-    /// 不询问，全部确认（一键恢复）
+    /// Skip all prompts and confirm everything
     #[arg(short, long)]
     pub yes: bool,
 }
 
 #[derive(Args, Debug)]
 pub struct ListArgs {
-    /// 备份目录或某个快照目录（默认使用配置中的位置）
+    /// Backup directory or a specific snapshot directory (defaults to configured location)
     #[arg(long, value_name = "DIR")]
     pub from: Option<PathBuf>,
 }
 
 #[derive(Args, Debug)]
 pub struct ShowArgs {
-    /// 快照名称或路径（默认最新的完整快照）
+    /// Snapshot name or path (defaults to the latest full snapshot)
     pub snapshot: Option<String>,
-    /// 备份目录或某个快照目录
+    /// Backup directory or a specific snapshot directory
     #[arg(long, value_name = "DIR")]
     pub from: Option<PathBuf>,
 }
 
 #[derive(Args, Debug)]
 pub struct UndoArgs {
-    /// 回滚记录 id（默认最近一次）
+    /// Rollback journal ID (defaults to the most recent restore)
     pub id: Option<String>,
-    /// 只显示将要还原的内容
+    /// Only show what would be reverted
     #[arg(short = 'n', long)]
     pub dry_run: bool,
+    /// Confirm without prompting
     #[arg(short, long)]
     pub yes: bool,
 }
 
 #[derive(Args, Debug)]
 pub struct PruneArgs {
-    /// 保留本机最近 N 个完整快照（其他 Mac 的快照不受影响）
+    /// Keep the latest N full snapshots for this Mac (other Macs' snapshots are untouched)
     #[arg(long, default_value_t = 5)]
     pub keep: usize,
+    /// Backup directory (defaults to configured location)
     #[arg(long, value_name = "DIR")]
     pub from: Option<PathBuf>,
+    /// Confirm without prompting
     #[arg(short, long)]
     pub yes: bool,
 }

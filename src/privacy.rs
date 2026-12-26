@@ -312,7 +312,7 @@ impl PrivacyFilter {
                     .case_insensitive(true)
                     .literal_separator(true)
                     .build()
-                    .with_context(|| format!("无效的隐私排除规则: {pat}"))?;
+                    .with_context(|| format!("Invalid privacy exclude pattern: {pat}"))?;
                 builder.add(glob);
                 names.push(pat);
             }

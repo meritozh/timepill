@@ -53,11 +53,11 @@ impl Item for Ssh {
     }
 
     fn name(&self) -> &str {
-        "SSH 密钥与配置"
+        "SSH Keys & Config"
     }
 
     fn description(&self) -> &str {
-        "~/.ssh 下的私钥、公钥、config 与 known_hosts（不含 authorized_keys）"
+        "Private/public keys, config, and known_hosts under ~/.ssh (excludes authorized_keys)"
     }
 
     fn detect(&self, env: &Env) -> Detection {
@@ -80,13 +80,19 @@ impl Item for Ssh {
         if files == 0 {
             return Detection::missing();
         }
-        Detection::found(format!("{files} 个文件（{keys} 个私钥）"))
+        Detection::found(format!(
+            "{files} {} ({keys} {})",
+            if files == 1 { "file" } else { "files" },
+            if keys == 1 { "private key" } else { "private keys" }
+        ))
     }
 
     fn backup(&self, cx: &mut BackupCx) -> Result<()> {
         cx.backup_trusted_path(&spec())?;
         if cx.env.privacy.redacts() {
-            cx.note("privacy.redact_secrets = true：私钥未备份，config 等文件中的密钥已脱敏");
+            cx.note(
+                "privacy.redact_secrets = true: private keys were not backed up, and secrets in config files were redacted",
+            );
         }
         let keys = cx
             .record
@@ -97,9 +103,11 @@ impl Item for Ssh {
             })
             .count();
         if !cx.record.files.is_empty() {
+            let files = cx.record.files.len();
             cx.summary(format!(
-                "{} 个文件（{keys} 个私钥）",
-                cx.record.files.len()
+                "{files} {} ({keys} {})",
+                if files == 1 { "file" } else { "files" },
+                if keys == 1 { "private key" } else { "private keys" }
             ));
         }
         Ok(())
@@ -132,7 +140,7 @@ impl Item for Ssh {
             }
         }
         if !cx.report.done.is_empty() || !cx.report.planned.is_empty() {
-            cx.note("私钥如设有密码，首次使用时会询问；可用 ssh-add --apple-use-keychain <私钥> 存入钥匙串");
+            cx.note("If a private key has a passphrase, you will be prompted on first use; run `ssh-add --apple-use-keychain <key>` to store it in Keychain");
         }
         Ok(())
     }
@@ -182,7 +190,7 @@ mod tests {
             fs::read_to_string(snap.path().join("home/.ssh/id_ed25519")).unwrap(),
             KEY
         );
-        assert!(record.summary.contains("1 个私钥"), "{}", record.summary);
+        assert!(record.summary.contains("1 private key"), "{}", record.summary);
         assert!(record.excluded.iter().any(|e| e.path.ends_with("history.log")));
 
         // Other items still can't read ~/.ssh.

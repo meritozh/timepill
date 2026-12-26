@@ -226,7 +226,7 @@ impl SystemRunner {
             return Ok(PathBuf::from(program));
         }
         self.which(program)
-            .ok_or_else(|| anyhow!("找不到命令: {program}"))
+            .ok_or_else(|| anyhow!("Command not found: {program}"))
     }
 
     /// PATH for `cmd`: its extra directories first, then the augmented PATH.
@@ -265,7 +265,7 @@ impl Runner for SystemRunner {
             .stderr(Stdio::piped());
         let mut child = c
             .spawn()
-            .with_context(|| format!("无法启动: {}", cmd.display()))?;
+            .with_context(|| format!("Failed to launch: {}", cmd.display()))?;
         let mut out = child.stdout.take().expect("piped stdout");
         let mut err = child.stderr.take().expect("piped stderr");
         let t_out = std::thread::spawn(move || {
@@ -290,7 +290,11 @@ impl Runner for SystemRunner {
                 let _ = child.wait();
                 // Reader threads may stay blocked if grandchildren inherited the
                 // pipes; detach them instead of joining.
-                bail!("命令超时（{} 秒）: {}", limit.as_secs(), cmd.display());
+                bail!(
+                    "Command timed out ({}s): {}",
+                    limit.as_secs(),
+                    cmd.display()
+                );
             }
             std::thread::sleep(Duration::from_millis(15));
         };
@@ -310,7 +314,7 @@ impl Runner for SystemRunner {
             .stderr(Stdio::inherit());
         let status = c
             .status()
-            .with_context(|| format!("无法启动: {}", cmd.display()))?;
+            .with_context(|| format!("Failed to launch: {}", cmd.display()))?;
         Ok(status.code().unwrap_or(-1))
     }
 

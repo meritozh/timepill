@@ -83,9 +83,9 @@ fn not_found(env: &Env, root: &BackupRoot) -> anyhow::Error {
         env.display(&env.expand(ICLOUD_BACKUP_DIR)),
     ];
     anyhow::anyhow!(
-        "找不到快照：{} 中都没有快照。请用 --from <备份目录> 指定备份位置（例如 U 盘上的备份目录；\
-         iCloud 云盘中的文件可能仍在下载），或先用 `timepill list --from <备份目录>` 查看",
-        dirs.join(" 与 ")
+        "No snapshots found in {}. Use --from <backup-dir> to specify a backup location (e.g. a USB drive; \
+         iCloud Drive files may still be downloading), or run `timepill list --from <backup-dir>` first",
+        dirs.join(" or ")
     )
 }
 
@@ -124,7 +124,10 @@ pub fn select_snapshot(
         });
     }
     if root.source == RootSource::ICloud {
-        ui::info(&format!("在 iCloud 云盘中找到备份: {}", env.display(&dir)));
+        ui::info(&format!(
+            "Found backups in iCloud Drive: {}",
+            env.display(&dir)
+        ));
     }
     let this_machine = this_machine.filter(|id| !id.is_empty());
     let ids = snapshot::machine_ids(&snaps);
@@ -150,15 +153,15 @@ pub fn select_snapshot(
     if !prompted {
         if let Some(own) = pick.own_newest.map(|i| &snaps[i]) {
             ui::warn(&format!(
-                "默认选择了另一台 Mac（{}）最新的完整快照 {}；本机最新的快照是 {}，如需恢复它: {}",
-                chosen.manifest.host.display_name(),
+                "Defaulting to the latest full snapshot {} from another Mac ({}); this Mac's latest snapshot is {}. To restore it instead: {}",
                 chosen.name,
+                chosen.manifest.host.display_name(),
                 own.name,
                 hint(own)
             ));
         } else if pick.machines > 1 && this_machine != Some(chosen.machine_id()) {
             ui::info(&format!(
-                "备份目录中有 {} 台 Mac 的快照，默认选择最新的完整快照（来自 {}）；`timepill list` 可查看全部",
+                "Backup directory contains snapshots from {} Macs; defaulting to the latest full snapshot (from {}). Run `timepill list` to see all",
                 pick.machines,
                 chosen.manifest.host.display_name()
             ));
@@ -166,7 +169,7 @@ pub fn select_snapshot(
     }
     if let Some(newer) = pick.newer_partial.map(|i| &snaps[i]) {
         ui::info(&format!(
-            "更新的快照 {} 只包含部分分组（{}），默认选择了最近的完整快照；如需恢复它: {}",
+            "Newer snapshot {} only contains partial groups ({}); defaulting to the latest full snapshot. To restore it instead: {}",
             newer.name,
             group_titles(&newer.manifest.groups),
             hint(newer)
@@ -174,7 +177,7 @@ pub fn select_snapshot(
     }
     if !chosen.is_full() {
         ui::warn(&format!(
-            "这是一个部分备份，只包含: {}",
+            "This is a partial backup containing only: {}",
             group_titles(&chosen.manifest.groups)
         ));
     }
@@ -186,7 +189,7 @@ fn group_titles(groups: &[Group]) -> String {
         .iter()
         .map(|g| g.title())
         .collect::<Vec<_>>()
-        .join("、")
+        .join(", ")
 }
 
 /// Ask which Mac's snapshots to restore. Returns the machine id (`""` for
@@ -208,7 +211,7 @@ fn choose_machine(
             };
             let s = &snaps[i];
             let who = if id.is_empty() {
-                "未记录来源的旧快照".to_string()
+                "Legacy snapshots (unknown Mac)".to_string()
             } else {
                 let name = s.manifest.host.display_name();
                 let dup = snaps
@@ -220,16 +223,16 @@ fn choose_machine(
                     name.to_string()
                 };
                 if this_machine == Some(id.as_str()) {
-                    who.push_str("（本机）");
+                    who.push_str(" (this Mac)");
                 }
                 who
             };
             let kind = if s.is_full() {
-                "最新完整快照"
+                "latest full snapshot"
             } else {
-                "最新快照（部分备份）"
+                "latest snapshot (partial)"
             };
-            format!("{who} — {kind} {}（{}）", s.name, created_display(s))
+            format!("{who} — {kind} {} ({})", s.name, created_display(s))
         })
         .collect();
     let newest = snapshot::default_pick(snaps, None, this_machine)
@@ -238,7 +241,7 @@ fn choose_machine(
         .and_then(|id| keys.iter().position(|k| *k == id))
         .unwrap_or(0);
     let idx = ui::select(
-        "备份目录中有多台 Mac 的快照，要恢复哪一台的?",
+        "Snapshots from multiple Macs found. Which Mac would you like to restore from?",
         &labels,
         default,
     )?;
@@ -269,15 +272,15 @@ pub fn run(
     )?;
     let manifest = &snap.manifest;
 
-    ui::title(&format!("⏳ 从快照恢复: {}", snap.path.display()));
+    ui::title(&format!("⏳ Restoring from snapshot: {}", snap.path.display()));
     ui::info(&format!(
-        "创建于 {} · macOS {} · {}",
+        "Created {} · macOS {} · {}",
         created_display(&snap),
         manifest.host.macos_version,
         manifest.host.display_name()
     ));
     if let Some(m) = &manifest.message {
-        ui::info(&format!("备注: {m}"));
+        ui::info(&format!("Message: {m}"));
     }
 
     let mut candidates: Vec<&ItemRecord> = manifest
@@ -294,12 +297,12 @@ pub fn run(
     if let Some(ids) = &opts.items {
         for id in ids {
             if !manifest.items.iter().any(|r| &r.id == id) {
-                ui::warn(&format!("快照中没有项目 {id}"));
+                ui::warn(&format!("Item {id} not found in snapshot"));
             }
         }
     }
     if candidates.is_empty() {
-        bail!("快照中没有可恢复的内容（或筛选条件没有匹配任何项目）");
+        bail!("No restorable items found in snapshot (or none matched the filter)");
     }
 
     // Interactive selection when no explicit filter was given.
@@ -307,7 +310,7 @@ pub fn run(
     if !opts.yes && !filtered && ui::is_interactive() {
         candidates = choose(candidates)?;
         if candidates.is_empty() {
-            ui::warn("没有选择任何内容，已退出");
+            ui::warn("Nothing selected; exiting");
             return Ok(());
         }
     }
@@ -325,7 +328,7 @@ pub fn run(
         )
     });
 
-    ui::title("恢复计划");
+    ui::title("Restore plan");
     let mut current = None;
     for r in &candidates {
         if current != Some(r.group) {
@@ -335,20 +338,20 @@ pub fn run(
         ui::info(&format!("{} — {}", r.name, r.describe()));
     }
     if opts.dry_run {
-        ui::warn("预演模式（--dry-run）：只显示将要执行的操作，不做任何修改");
+        ui::warn("Dry run (--dry-run): showing planned actions only; no changes will be made");
     }
     if env.sandbox {
         ui::warn(&format!(
-            "沙盒模式：文件写入 {}，不会执行安装命令或修改系统设置",
+            "Sandbox mode: files will be written under {}; install commands and system settings are disabled",
             env.home.display()
         ));
     }
     if !opts.yes && !opts.dry_run {
         if !ui::is_interactive() {
-            bail!("恢复需要确认：请在交互式终端运行，或加上 --yes");
+            bail!("Confirmation required to restore: run in an interactive terminal or pass --yes");
         }
-        if !ui::confirm("开始恢复?", true)? {
-            ui::warn("已取消");
+        if !ui::confirm("Start restore?", true)? {
+            ui::warn("Cancelled");
             return Ok(());
         }
     }
@@ -392,7 +395,7 @@ pub fn run(
             && cx.report.failed.is_empty()
             && cx.report.manual.is_empty()
         {
-            ui::dim("无需更改");
+            ui::dim("No changes needed");
         }
         reports.push(cx.report);
     }
@@ -410,14 +413,14 @@ pub fn run(
         }
     }
     if !restarts.is_empty() {
-        let list = restarts.join("、");
+        let list = restarts.join(", ");
         if opts.dry_run || env.sandbox {
-            ui::plan(&format!("重启 {list} 使设置生效"));
+            ui::plan(&format!("Restart {list} to apply settings"));
         } else {
             for p in &restarts {
                 let _ = env.query(Cmd::new("killall").arg(p));
             }
-            ui::ok(&format!("已重启 {list} 使设置生效"));
+            ui::ok(&format!("Restarted {list} to apply settings"));
         }
     }
 
@@ -431,10 +434,11 @@ pub fn run(
     );
     let failed: usize = reports.iter().map(|r| r.failed.len()).sum();
     if failed > 0 {
+        let word = if failed == 1 { "step" } else { "steps" };
         let message = if opts.dry_run {
-            format!("预演发现 {failed} 项无法完成（见上方「失败」列表）")
+            format!("Dry run found {failed} {word} that cannot complete (see Failed above)")
         } else {
-            format!("恢复过程中有 {failed} 项失败（见上方「失败」列表），其余项目已处理")
+            format!("{failed} {word} failed during restore (see Failed above); remaining items completed")
         };
         return Err(PartialFailure { message }.into());
     }
@@ -446,7 +450,7 @@ pub fn run(
 fn generic_restore(cx: &mut RestoreCx) -> Result<()> {
     if !cx.record.artifacts.is_empty() {
         cx.manual(format!(
-            "未知项目 {}（可能来自其他版本的 timepill），其清单文件需手动处理: {}",
+            "Unknown item {} (possibly from another version of timepill); handle its artifacts manually: {}",
             cx.record.id,
             cx.dir.display()
         ));
@@ -471,7 +475,7 @@ fn choose(candidates: Vec<&ItemRecord>) -> Result<Vec<&ItemRecord>> {
         })
         .collect();
     let picked = ui::multi_select(
-        "选择要恢复的分组（空格切换，回车确认）",
+        "Select groups to restore (Space toggle, Enter confirm)",
         &labels,
         &vec![true; labels.len()],
     )?
@@ -481,12 +485,12 @@ fn choose(candidates: Vec<&ItemRecord>) -> Result<Vec<&ItemRecord>> {
         .into_iter()
         .filter(|r| chosen.contains(&r.group))
         .collect();
-    if !selected.is_empty() && ui::confirm("是否逐项调整?", false)? {
+    if !selected.is_empty() && ui::confirm("Fine-tune individual items?", false)? {
         let labels: Vec<String> = selected
             .iter()
             .map(|r| format!("[{}] {} — {}", r.group.title(), r.name, r.describe()))
             .collect();
-        let picked = ui::multi_select("选择要恢复的项目", &labels, &vec![true; labels.len()])?
+        let picked = ui::multi_select("Select items to restore", &labels, &vec![true; labels.len()])?
             .unwrap_or_default();
         selected = picked.into_iter().map(|i| selected[i]).collect();
     }
@@ -499,9 +503,9 @@ pub fn abbreviate(names: &[&str], max: usize) -> String {
         .take(max)
         .copied()
         .collect::<Vec<_>>()
-        .join("、");
+        .join(", ");
     if names.len() > max {
-        s.push_str(&format!(" 等 {} 项", names.len()));
+        s.push_str(&format!(", … ({} total)", names.len()));
     }
     s
 }
@@ -562,42 +566,44 @@ fn print_summary(
         .collect();
 
     ui::title(if dry_run {
-        "预演结束"
+        "Dry run complete"
     } else {
-        "恢复完成"
+        "Restore complete"
     });
     if dry_run {
-        ui::info(&format!("将执行 {planned} 项操作（未做任何修改）"));
+        let word = if planned == 1 { "action" } else { "actions" };
+        ui::info(&format!("{planned} {word} planned (no changes made)"));
     } else {
+        let word = if done == 1 { "action" } else { "actions" };
         ui::info(&format!(
-            "已完成 {done} 项操作{}",
+            "Completed {done} {word}{}",
             if planned > 0 {
-                format!("，{planned} 项仅预演")
+                format!(", {planned} planned only")
             } else {
                 String::new()
             }
         ));
     }
     if !manual.is_empty() {
-        ui::section("需要你手动完成");
+        ui::section("Manual steps");
         for (name, m) in &manual {
             ui::todo(&format!("[{name}] {m}"));
         }
     }
     if !warnings.is_empty() {
-        ui::section("注意");
+        ui::section("Warnings");
         for (name, w) in &warnings {
             ui::warn(&format!("[{name}] {w}"));
         }
     }
     if !notes.is_empty() {
-        ui::section("提示");
+        ui::section("Notes");
         for (name, n) in &notes {
             ui::info(&format!("[{name}] {n}"));
         }
     }
     if !failed.is_empty() {
-        ui::section(&format!("失败 {} 项", failed.len()));
+        ui::section(&format!("Failed ({})", failed.len()));
         for (name, f) in &failed {
             ui::error(&format!("[{name}] {f}"));
         }
@@ -606,11 +612,14 @@ fn print_summary(
             .filter(|r| !r.failed.is_empty())
             .map(|r| r.id.as_str())
             .collect();
-        ui::dim(&format!("修复后可只重试失败的项目: {}", retry_command(snapshot, &ids, dry_run, home)));
+        ui::dim(&format!(
+            "After fixing, retry only the failed items: {}",
+            retry_command(snapshot, &ids, dry_run, home)
+        ));
     }
     if let Some(id) = rollback.id().filter(|_| !rollback.is_empty()) {
         ui::dim(&format!(
-            "被覆盖的原文件/设置已保存（{id}），如需撤销: timepill undo"
+            "Overwritten files/settings saved ({id}); revert with: timepill undo"
         ));
     }
 }

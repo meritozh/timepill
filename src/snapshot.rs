@@ -56,7 +56,7 @@ pub fn begin(root: &Path, machine_id: &str) -> Result<(String, PathBuf)> {
     if !root.exists() {
         fsutil::ensure_private_dir(root)?;
     } else if !root.is_dir() {
-        bail!("备份位置 {} 不是目录", root.display());
+        bail!("Backup location {} is not a directory", root.display());
     }
     let mut base = chrono::Local::now().format("%Y-%m-%d_%H%M%S").to_string();
     // Two Macs sharing a root (a synced repository) may back up in the same
@@ -95,7 +95,8 @@ fn partial_name(machine_id: &str, name: &str) -> String {
 /// Move a finished snapshot into place.
 pub fn commit(root: &Path, name: &str, partial: &Path) -> Result<PathBuf> {
     let dest = root.join(name);
-    fs::rename(partial, &dest).with_context(|| format!("无法完成快照 {}", dest.display()))?;
+    fs::rename(partial, &dest)
+        .with_context(|| format!("Failed to finalize snapshot {}", dest.display()))?;
     Ok(dest)
 }
 
@@ -174,7 +175,7 @@ pub fn resolve(root: &Path, reference: Option<&str>) -> Result<Snapshot> {
             if p.is_dir() {
                 return latest(&p);
             }
-            bail!("找不到快照 `{r}`（可用 `timepill list` 查看）")
+            bail!("Snapshot `{r}` not found (run `timepill list` to view available snapshots)")
         }
     }
 }
@@ -191,13 +192,13 @@ fn latest(root: &Path) -> Result<Snapshot> {
 pub fn no_snapshots(root: &Path) -> anyhow::Error {
     if !root.exists() {
         return anyhow::anyhow!(
-            "目录 {} 不存在（U 盘未挂载或路径有误？）。请用 --from <备份目录> 指定备份位置",
+            "Directory {} does not exist (unmounted USB drive or wrong path?). Use --from <backup-dir> to specify a backup location",
             root.display()
         );
     }
     anyhow::anyhow!(
-        "{} 中还没有任何快照。请用 --from <备份目录> 指定备份位置（例如 iCloud 云盘/timepill 或 U 盘上的备份目录），\
-         或先用 `timepill list --from <备份目录>` 查看",
+        "No snapshots found in {}. Use --from <backup-dir> to specify a backup location (e.g. iCloud Drive/timepill or a USB drive), \
+         or run `timepill list --from <backup-dir>` first",
         root.display()
     )
 }
@@ -403,11 +404,11 @@ pub mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let missing = tmp.path().join("NoSuchUSB/timepill-backups");
         let err = resolve(&missing, None).err().unwrap().to_string();
-        assert!(err.contains("不存在"), "{err}");
+        assert!(err.contains("does not exist"), "{err}");
         assert!(err.contains("--from"), "{err}");
         let err = resolve(tmp.path(), None).err().unwrap().to_string();
         assert!(
-            err.contains("还没有任何快照") && err.contains("--from"),
+            err.contains("No snapshots found") && err.contains("--from"),
             "{err}"
         );
     }

@@ -146,7 +146,7 @@ impl<'a> BackupCx<'a> {
         }
     }
 
-    /// Set the one-line summary shown in listings (e.g. "152 个 formula").
+    /// Set the one-line summary shown in listings (e.g. "152 formulae").
     pub fn summary(&mut self, text: impl Into<String>) {
         self.record.summary = text.into();
     }
@@ -173,13 +173,14 @@ impl<'a> BackupCx<'a> {
     pub fn write_artifact(&mut self, name: &str, text: &str) -> Result<()> {
         let scrubbed = self.env.privacy.scrub_text(text);
         if scrubbed.private_key {
-            self.warn(format!("{name} 中包含私钥内容，已放弃保存"));
+            self.warn(format!("{name} contains a private key; skipped saving"));
             return Ok(());
         }
         if !scrubbed.redactions.is_empty() {
+            let n = scrubbed.redactions.len();
             self.warn(format!(
-                "{name} 中有 {} 处疑似敏感信息已脱敏",
-                scrubbed.redactions.len()
+                "Redacted {n} potential {} in {name}",
+                if n == 1 { "secret" } else { "secrets" }
             ));
         }
         fsutil::write_file(&self.dir.join(name), scrubbed.text.as_bytes(), Some(0o600))?;
@@ -204,14 +205,14 @@ impl<'a> BackupCx<'a> {
     pub fn backup_path(&mut self, spec: &FileSpec) -> Result<()> {
         let abs = self.env.expand(&spec.path);
         let Some(rel) = self.env.rel_to_home(&abs) else {
-            self.warn(format!("{} 不在 HOME 目录下，已跳过", spec.path));
+            self.warn(format!("{} is outside HOME; skipped", spec.path));
             return Ok(());
         };
         let meta = match fs::metadata(&abs) {
             Ok(m) => m,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => {
-                self.warn(format!("无法读取 {}: {e}", spec.path));
+                self.warn(format!("Failed to read {}: {e}", spec.path));
                 return Ok(());
             }
         };
@@ -223,13 +224,13 @@ impl<'a> BackupCx<'a> {
         }
         if spec.include.is_empty() {
             self.warn(format!(
-                "{} 是目录，但没有配置 include 白名单，已跳过",
+                "{} is a directory with no `include` allowlist; skipped",
                 spec.path
             ));
             return Ok(());
         }
         if self.dir_denied(&rel) {
-            self.excluded(&rel, "隐私规则");
+            self.excluded(&rel, "privacy rule");
             return Ok(());
         }
         let include = build_globs(&spec.include)?;
@@ -244,12 +245,12 @@ impl<'a> BackupCx<'a> {
         let walk = fsutil::walk_files(&abs, &descend, &keep, MAX_FILES_PER_SPEC)?;
         if walk.truncated {
             self.warn(format!(
-                "{} 文件过多，仅备份了前 {MAX_FILES_PER_SPEC} 个",
+                "{} has too many files; only the first {MAX_FILES_PER_SPEC} were backed up",
                 spec.path
             ));
         }
         for link in &walk.foreign_links {
-            self.excluded(&rel.join(link), "指向目录之外的符号链接");
+            self.excluded(&rel.join(link), "symlink pointing outside directory");
         }
         for f in walk.files {
             self.store_file(&f.abs, &rel.join(&f.rel), spec)?;
@@ -296,15 +297,15 @@ impl<'a> BackupCx<'a> {
             return Ok(());
         }
         if let Some(pattern) = self.path_denied(rel) {
-            let reason = format!("隐私规则 {pattern}");
+            let reason = format!("privacy rule {pattern}");
             self.excluded(rel, &reason);
             return Ok(());
         }
         if let Some(pattern) = self.target_denied(abs) {
-            self.excluded(rel, &format!("符号链接指向隐私路径 {pattern}"));
+            self.excluded(rel, &format!("symlink points to private path {pattern}"));
             return Ok(());
         }
-        let meta = fs::metadata(abs).with_context(|| format!("无法读取 {}", abs.display()))?;
+        let meta = fs::metadata(abs).with_context(|| format!("Failed to read {}", abs.display()))?;
         let limit = spec
             .max_size_kb
             .map(|kb| kb * 1024)
@@ -312,14 +313,14 @@ impl<'a> BackupCx<'a> {
         if meta.len() > limit {
             self.excluded(
                 rel,
-                &format!("文件过大（{}）", fsutil::human_size(meta.len())),
+                &format!("file too large ({})", fsutil::human_size(meta.len())),
             );
             return Ok(());
         }
         let bytes = match fs::read(abs) {
             Ok(b) => b,
             Err(e) => {
-                self.warn(format!("无法读取 ~/{rel_str}: {e}"));
+                self.warn(format!("Failed to read ~/{rel_str}: {e}"));
                 return Ok(());
             }
         };
@@ -328,7 +329,7 @@ impl<'a> BackupCx<'a> {
             .unwrap_or(false);
         let (data, redactions) = if fsutil::is_binary(&bytes) {
             if !spec.allow_binary {
-                self.excluded(rel, "二进制文件");
+                self.excluded(rel, "binary file");
                 return Ok(());
             }
             (bytes, Vec::new())
@@ -341,7 +342,7 @@ impl<'a> BackupCx<'a> {
                 .privacy
                 .scrub_text_with(&text, ScrubMode::for_path(rel));
             if scrubbed.private_key {
-                self.excluded(rel, "包含私钥");
+                self.excluded(rel, "contains private key");
                 return Ok(());
             }
             (scrubbed.text.into_bytes(), scrubbed.redactions)
@@ -386,7 +387,10 @@ impl<'a> BackupCx<'a> {
             Ok(Some(d)) => d,
             Ok(None) => return Ok(()),
             Err(e) => {
-                self.warn(format!("无法读取偏好设置 {}: {e:#}", spec.domain));
+                self.warn(format!(
+                    "Failed to read preferences {}: {e:#}",
+                    spec.domain
+                ));
                 return Ok(());
             }
         };
@@ -639,7 +643,7 @@ impl<'a> RestoreCx<'a> {
         match fs::read_to_string(&p) {
             Ok(s) => Ok(Some(s)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e).with_context(|| format!("无法读取 {}", p.display())),
+            Err(e) => Err(e).with_context(|| format!("Failed to read {}", p.display())),
         }
     }
 
@@ -647,7 +651,7 @@ impl<'a> RestoreCx<'a> {
     pub fn read_json<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
         match self.read_artifact(name)? {
             Some(text) => Ok(Some(
-                serde_json::from_str(&text).with_context(|| format!("无法解析 {name}"))?,
+                serde_json::from_str(&text).with_context(|| format!("Failed to parse {name}"))?,
             )),
             None => Ok(None),
         }
@@ -673,17 +677,17 @@ impl<'a> RestoreCx<'a> {
     pub fn exec(&mut self, cmd: Cmd) -> Result<bool> {
         let line = cmd.display();
         if !self.can_mutate() {
-            self.planned(format!("运行 {line}"));
+            self.planned(format!("Run {line}"));
             return Ok(true);
         }
         ui::command(&line);
         match self.env.runner.interactive(&cmd) {
             Ok(0) => {
-                self.report.done.push(format!("运行 {line}"));
+                self.report.done.push(format!("Run {line}"));
                 Ok(true)
             }
             Ok(code) => {
-                self.failed(format!("{line}（退出码 {code}）"));
+                self.failed(format!("{line} (exit code {code})"));
                 Ok(false)
             }
             Err(e) => {
@@ -699,17 +703,17 @@ impl<'a> RestoreCx<'a> {
     pub fn try_exec(&mut self, cmd: Cmd) -> Result<bool> {
         let line = cmd.display();
         if !self.can_mutate() {
-            self.planned(format!("运行 {line}"));
+            self.planned(format!("Run {line}"));
             return Ok(true);
         }
         ui::command(&line);
         match self.env.runner.interactive(&cmd) {
             Ok(0) => {
-                self.report.done.push(format!("运行 {line}"));
+                self.report.done.push(format!("Run {line}"));
                 Ok(true)
             }
             Ok(code) => {
-                self.warn(format!("{line} 未成功（退出码 {code}）"));
+                self.warn(format!("{line} did not succeed (exit code {code})"));
                 Ok(false)
             }
             Err(e) => {
@@ -723,18 +727,18 @@ impl<'a> RestoreCx<'a> {
     pub fn exec_quiet(&mut self, cmd: Cmd) -> Result<bool> {
         let line = cmd.display();
         if !self.can_mutate() {
-            self.planned(format!("运行 {line}"));
+            self.planned(format!("Run {line}"));
             return Ok(true);
         }
         ui::command(&line);
         match self.env.runner.capture(&cmd.timeout(None)) {
             Ok(out) if out.success() => {
-                self.report.done.push(format!("运行 {line}"));
+                self.report.done.push(format!("Run {line}"));
                 Ok(true)
             }
             Ok(out) => {
                 let detail = last_lines(&format!("{}{}", out.stdout, out.stderr), 6);
-                self.failed(format!("{line}（退出码 {}）\n{detail}", out.code));
+                self.failed(format!("{line} (exit code {})\n{detail}", out.code));
                 Ok(false)
             }
             Err(e) => {
@@ -753,7 +757,7 @@ impl<'a> RestoreCx<'a> {
             .unwrap_or(false);
         if running {
             self.warn(format!(
-                "{app} 正在运行，建议先退出它再恢复，否则它退出时可能覆盖恢复的设置"
+                "{app} is currently running; quit it before restoring or it may overwrite restored settings on exit"
             ));
         }
     }
@@ -788,10 +792,10 @@ impl<'a> RestoreCx<'a> {
         let prefixed = comps.next() == Some(std::path::Component::Normal(prefix.as_ref()))
             && comps.next().is_some();
         if !rollback::is_normal_rel(p) || !prefixed {
-            return Err(format!("快照中的存储路径 {stored} 无效"));
+            return Err(format!("invalid stored path `{stored}` in snapshot"));
         }
         let joined = self.dir.join(p);
-        let missing = || format!("快照中缺少 {}", joined.display());
+        let missing = || format!("missing {} in snapshot", joined.display());
         let canon = fs::canonicalize(&joined).map_err(|_| missing())?;
         // Check against the snapshot root (`<snapshot>/<group>/<item>`), not
         // just the item directory: a tampered snapshot could make the item or
@@ -804,11 +808,11 @@ impl<'a> RestoreCx<'a> {
         let root = fs::canonicalize(snapshot_root).map_err(|_| missing())?;
         let item = fs::canonicalize(&self.dir).map_err(|_| missing())?;
         if !canon.starts_with(&root) || !item.starts_with(&root) || !canon.starts_with(&item) {
-            return Err(format!("快照中的 {stored} 指向快照目录之外"));
+            return Err(format!("`{stored}` points outside the snapshot directory"));
         }
         match fs::metadata(&canon) {
             Ok(m) if m.is_file() => Ok(canon),
-            _ => Err(format!("快照中的 {stored} 不是普通文件")),
+            _ => Err(format!("`{stored}` in snapshot is not a regular file")),
         }
     }
 
@@ -816,7 +820,7 @@ impl<'a> RestoreCx<'a> {
     pub fn restore_file(&mut self, entry: &FileEntry) -> Result<()> {
         let rel = Path::new(&entry.rel);
         if !rollback::is_normal_rel(rel) {
-            self.failed(format!("非法路径 {}，已跳过", entry.rel));
+            self.failed(format!("Invalid path {}; skipped", entry.rel));
             return Ok(());
         }
         let denied = if self.trusted && rel.starts_with(TRUSTED_ROOT) {
@@ -828,14 +832,17 @@ impl<'a> RestoreCx<'a> {
             self.env.privacy.path_denied(rel)
         };
         if denied.is_some() {
-            self.failed(format!("~/{} 命中隐私规则，拒绝恢复", entry.rel));
+            self.failed(format!(
+                "~/{} matches a privacy rule; refusing to restore",
+                entry.rel
+            ));
             return Ok(());
         }
         let shown = format!("~/{}", entry.rel);
         let src = match self.snapshot_file(&entry.stored, "home") {
             Ok(p) => p,
             Err(why) => {
-                self.failed(format!("{shown}: {why}，已跳过"));
+                self.failed(format!("{shown}: {why}; skipped"));
                 return Ok(());
             }
         };
@@ -844,11 +851,11 @@ impl<'a> RestoreCx<'a> {
         if let Some(link) = rollback::symlinked_ancestor(&self.env.home, rel) {
             let link = format!("~/{}", link.display());
             self.skipped(format!(
-                "{shown} 的上级目录 {link} 是符号链接（可能由 dotfiles 仓库管理），已跳过"
+                "{shown} has a symlinked parent directory {link} (possibly managed by a dotfiles repo); skipped"
             ));
-            self.report
-                .warnings
-                .push(format!("{shown} 的上级目录 {link} 是符号链接，未覆盖"));
+            self.report.warnings.push(format!(
+                "{shown} has a symlinked parent directory {link}; not overwritten"
+            ));
             return Ok(());
         }
         let dest = self.env.home.join(rel);
@@ -856,19 +863,22 @@ impl<'a> RestoreCx<'a> {
         if let Some(m) = &live_meta {
             if m.file_type().is_symlink() {
                 self.skipped(format!(
-                    "{shown} 是符号链接（可能由 dotfiles 仓库管理），已跳过"
+                    "{shown} is a symlink (possibly managed by a dotfiles repo); skipped"
                 ));
                 self.report
                     .warnings
-                    .push(format!("{shown} 是符号链接，未覆盖"));
+                    .push(format!("{shown} is a symlink; not overwritten"));
                 return Ok(());
             }
             if m.is_dir() {
-                self.failed(format!("{shown} 是一个目录，无法用文件覆盖"));
+                self.failed(format!(
+                    "{shown} is a directory; cannot overwrite with a file"
+                ));
                 return Ok(());
             }
         }
-        let mut data = fs::read(&src).with_context(|| format!("快照中缺少 {}", src.display()))?;
+        let mut data = fs::read(&src)
+            .with_context(|| format!("Missing {} in snapshot", src.display()))?;
         let mut unresolved = 0;
         let mut resolved = 0;
         let mut shell_safe = false;
@@ -896,9 +906,12 @@ impl<'a> RestoreCx<'a> {
                     .as_deref()
                     .map_or(0, |l| self.env.privacy.count_secrets(l, ScrubMode::for_path(rel)));
                 if n > 0 && live_secrets > placeholders - n {
-                    self.skipped(format!("{shown} 未覆盖（本机文件含有无法对应的敏感信息）"));
+                    let s_word = if n == 1 { "secret" } else { "secrets" };
+                    self.skipped(format!(
+                        "{shown} not overwritten (local file contains unmatched secrets)"
+                    ));
                     self.manual(format!(
-                        "{shown} 已保留本机版本：备份中的 {n} 处敏感信息无法与本机文件中的值一一对应，直接覆盖会丢失本机已有的密钥。如需使用备份版本，请对照 {} 手动合并",
+                        "{shown} kept local version: {n} redacted {s_word} in the backup could not be matched to the local file; overwriting would lose local secrets. To apply the backup, merge manually from {}",
                         src.display()
                     ));
                     return Ok(());
@@ -913,19 +926,20 @@ impl<'a> RestoreCx<'a> {
             }
             data = text.into_bytes();
         }
+        let s_word = if unresolved == 1 { "secret" } else { "secrets" };
         let reminder = if shell_safe {
             Some(format!(
-                "{shown}: {unresolved} 处敏感信息在备份时已脱敏，已写成占位符 {SHELL_PLACEHOLDER}（不影响 shell 加载），请替换为真实的值"
+                "{shown}: {unresolved} redacted {s_word} written as placeholder {SHELL_PLACEHOLDER} (safe for shell startup); replace with real values"
             ))
         } else if unresolved > 0 {
             Some(format!(
-                "{shown}: {unresolved} 处敏感信息在备份时已脱敏（{REDACTED}），请手动补全"
+                "{shown}: {unresolved} redacted {s_word} ({REDACTED}); fill in manually"
             ))
         } else {
             None
         };
         if live_meta.is_some() && fs::read(&dest).ok().as_deref() == Some(data.as_slice()) {
-            self.skipped(format!("{shown} 已是最新"));
+            self.skipped(format!("{shown} is up to date"));
             if let Some(r) = reminder {
                 self.manual(r);
             }
@@ -941,9 +955,9 @@ impl<'a> RestoreCx<'a> {
             mode &= 0o700;
         }
         let verb = if live_meta.is_some() {
-            "覆盖"
+            "Overwrite"
         } else {
-            "创建"
+            "Create"
         };
         if self.dry_run {
             self.planned(format!("{verb} {shown}"));
@@ -963,7 +977,7 @@ impl<'a> RestoreCx<'a> {
         let record = self.record;
         for entry in &record.defaults {
             if let Err(e) = self.restore_domain(entry) {
-                self.failed(format!("偏好设置 {}: {e:#}", entry.domain));
+                self.failed(format!("Preferences {}: {e:#}", entry.domain));
             }
         }
         Ok(())
@@ -971,7 +985,10 @@ impl<'a> RestoreCx<'a> {
 
     fn restore_domain(&mut self, entry: &DefaultsEntry) -> Result<()> {
         if !defaults::valid_domain(&entry.domain) {
-            self.failed(format!("非法的偏好设置域 {:?}，已跳过", entry.domain));
+            self.failed(format!(
+                "Invalid preference domain {:?}; skipped",
+                entry.domain
+            ));
             return Ok(());
         }
         let label = if entry.current_host {
@@ -982,7 +999,7 @@ impl<'a> RestoreCx<'a> {
         let src = match self.snapshot_file(&entry.stored, "defaults") {
             Ok(p) => p,
             Err(why) => {
-                self.failed(format!("偏好设置 {label}: {why}，已跳过"));
+                self.failed(format!("Preferences {label}: {why}; skipped"));
                 return Ok(());
             }
         };
@@ -997,13 +1014,14 @@ impl<'a> RestoreCx<'a> {
             defaults::export(self.env, &entry.domain, entry.current_host)?.unwrap_or_default();
         let (merged, changed) = defaults::merge_stripped(&current, &backup, &entry.strip_nested);
         if changed.is_empty() {
-            self.skipped(format!("偏好设置 {label} 已是最新"));
+            self.skipped(format!("Preferences {label} are up to date"));
             return Ok(());
         }
         let preview = preview_list(&changed, 6);
+        let key_word = if changed.len() == 1 { "key" } else { "keys" };
         if !self.can_mutate() {
             self.planned(format!(
-                "更新偏好设置 {label}：{} 个键（{preview}）",
+                "Update preferences {label}: {} {key_word} ({preview})",
                 changed.len()
             ));
             return Ok(());
@@ -1023,7 +1041,7 @@ impl<'a> RestoreCx<'a> {
                 || msg.contains("Permission")
             {
                 self.manual(format!(
-                    "偏好设置 {label} 写入被系统拒绝：请在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」中允许当前终端，然后重新运行 {}",
+                    "macOS denied writing preferences {label}: grant Full Disk Access to your terminal in System Settings › Privacy & Security › Full Disk Access, then re-run {}",
                     self.retry_command(&[self.record.id.as_str()])
                 ));
                 return Ok(());
@@ -1031,7 +1049,7 @@ impl<'a> RestoreCx<'a> {
             return Err(e);
         }
         self.done(format!(
-            "更新偏好设置 {label}：{} 个键（{preview}）",
+            "Update preferences {label}: {} {key_word} ({preview})",
             changed.len()
         ));
         Ok(())
@@ -1104,7 +1122,7 @@ fn preview_list(items: &[String], max: usize) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     if items.len() > max {
-        s.push_str(&format!(" 等 {} 项", items.len()));
+        s.push_str(&format!(", … ({} total)", items.len()));
     }
     s
 }
@@ -1476,7 +1494,7 @@ mod tests {
             report
                 .warnings
                 .iter()
-                .any(|w| w.contains("~/.config/nvim") && w.contains("符号链接")),
+                .any(|w| w.contains("~/.config/nvim") && w.contains("symlink")),
             "{:?}",
             report.warnings
         );
@@ -1484,7 +1502,7 @@ mod tests {
             fs::read_to_string(home.join(".zshrc")).unwrap(),
             "alias g=git\n"
         );
-        assert_eq!(report.done, vec!["创建 ~/.zshrc"]);
+        assert_eq!(report.done, vec!["Create ~/.zshrc"]);
     }
 
     // R7 follow-up: a symlinked item directory can't pull in outside files.
@@ -1535,12 +1553,12 @@ mod tests {
         let env = testing::env(dst.path(), Arc::new(MockRunner::new()));
         let report = restore_journaled(&env, snap.path(), &record);
         assert_eq!(fs::read_to_string(dst.path().join(".codex/config.toml")).unwrap(), live);
-        assert!(report.manual.iter().any(|m| m.contains("已保留本机版本")), "{:?}", report.manual);
+        assert!(report.manual.iter().any(|m| m.contains("kept local version")), "{:?}", report.manual);
         // Without secrets in the live file the backup version is restored.
         fs::write(dst.path().join(".codex/config.toml"), "theme = \"light\"\n").unwrap();
         let report = restore_journaled(&env, snap.path(), &record);
         assert_eq!(fs::read_to_string(dst.path().join(".codex/config.toml")).unwrap(), backup);
-        assert!(report.manual.iter().any(|m| m.contains("请手动补全")), "{:?}", report.manual);
+        assert!(report.manual.iter().any(|m| m.contains("fill in manually")), "{:?}", report.manual);
     }
 
     // R4: unresolved placeholders in shell files become a plain word, so
@@ -1592,9 +1610,9 @@ mod tests {
             toml
         );
         let zsh_note = report.manual.iter().find(|m| m.starts_with("~/.zshrc")).unwrap();
-        assert!(zsh_note.contains("5 处") && zsh_note.contains(SHELL_PLACEHOLDER), "{zsh_note}");
+        assert!(zsh_note.contains("5 redacted secrets") && zsh_note.contains(SHELL_PLACEHOLDER), "{zsh_note}");
         let toml_note = report.manual.iter().find(|m| m.starts_with("~/.codex")).unwrap();
-        assert!(toml_note.contains("请手动补全"), "{toml_note}");
+        assert!(toml_note.contains("fill in manually"), "{toml_note}");
         // Running restore again changes nothing but still reminds the user.
         let report = restore_journaled(&env, snap.path(), &record);
         assert!(report.done.is_empty(), "{:?}", report.done);
@@ -1624,7 +1642,7 @@ mod tests {
         let env = testing::env(dst.path(), Arc::new(MockRunner::new()));
         let report = restore_journaled(&env, snap.path(), &record);
         assert_eq!(fs::read_to_string(dst.path().join(".zshrc")).unwrap(), zshrc);
-        assert!(report.manual.iter().any(|m| m.contains("1 处")), "{:?}", report.manual);
+        assert!(report.manual.iter().any(|m| m.contains("1 redacted secret")), "{:?}", report.manual);
     }
 
     #[test]
@@ -1897,7 +1915,7 @@ mod tests {
                 .map(|e| e.reason.clone())
                 .unwrap_or_default()
         };
-        assert!(reason(".config/fish/conf.d/hosts.fish").contains("符号链接指向隐私路径 .ssh/**"));
+        assert!(reason(".config/fish/conf.d/hosts.fish").contains("symlink points to private path .ssh/**"));
         assert!(reason(".config/fish/conf.d/key.fish").contains("**/*.key"));
         assert!(reason(".hosts").contains(".ssh/**"));
         let stored = crate::fsutil::dir_size(snap.path());

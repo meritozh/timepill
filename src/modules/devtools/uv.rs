@@ -370,11 +370,11 @@ impl Item for Uv {
     }
 
     fn name(&self) -> &str {
-        "uv 工具"
+        "uv Tools"
     }
 
     fn description(&self) -> &str {
-        "uv tool install 安装的工具、uv 管理的 Python 版本与 uv.toml"
+        "Tools installed via `uv tool install`, uv-managed Python versions, and uv.toml"
     }
 
     fn detect(&self, env: &Env) -> Detection {
@@ -387,7 +387,10 @@ impl Item for Uv {
             })
             .unwrap_or(0);
         if tools > 0 {
-            return Detection::found(format!("{tools} 个工具"));
+            return Detection::found(format!(
+                "{tools} {}",
+                if tools == 1 { "tool" } else { "tools" }
+            ));
         }
         if env.expand(CONFIG).is_file() {
             return Detection::found("~/.config/uv/uv.toml");
@@ -395,9 +398,13 @@ impl Item for Uv {
         if env.has("uv") {
             let pythons = query_pythons(env, DETECT_TIMEOUT).unwrap_or_default();
             if !pythons.is_empty() {
-                return Detection::found(format!("{} 个 Python 版本", pythons.len()));
+                let n = pythons.len();
+                return Detection::found(format!(
+                    "{n} Python {}",
+                    if n == 1 { "version" } else { "versions" }
+                ));
             }
-            return Detection::missing_because("已安装 uv，但没有工具");
+            return Detection::missing_because("uv installed, no tools");
         }
         Detection::missing()
     }
@@ -408,17 +415,22 @@ impl Item for Uv {
         if cx.env.has("uv") {
             match query_tools(cx.env, QUERY_TIMEOUT) {
                 Some(t) => state.tools = t,
-                None => cx.warn("uv tool list 读取失败，未记录 uv 工具"),
+                None => cx.warn("`uv tool list` failed; uv tools not recorded"),
             }
             state.pythons = query_pythons(cx.env, QUERY_TIMEOUT).unwrap_or_default();
         }
         let mut parts = Vec::new();
         if !state.tools.is_empty() {
             let names: Vec<&str> = state.tools.iter().map(|t| t.name.as_str()).collect();
-            parts.push(format!("{} 个工具（{}）", names.len(), preview(&names, 4)));
+            let n = names.len();
+            parts.push(format!(
+                "{n} {} ({})",
+                if n == 1 { "tool" } else { "tools" },
+                preview(&names, 4)
+            ));
         }
         if !state.pythons.is_empty() {
-            parts.push(format!("Python {}", state.pythons.join("、")));
+            parts.push(format!("Python {}", state.pythons.join(", ")));
         }
         if !state.tools.is_empty() || !state.pythons.is_empty() {
             cx.write_json(ARTIFACT, &state)?;
@@ -427,7 +439,7 @@ impl Item for Uv {
             parts.push("uv.toml".to_string());
         }
         if !parts.is_empty() {
-            cx.summary(parts.join("，"));
+            cx.summary(parts.join(", "));
         }
         Ok(())
     }
@@ -458,12 +470,12 @@ impl Item for Uv {
                         .map(|c| c.display()),
                 );
                 cx.manual(format!(
-                    "未找到 uv：先安装 uv（brew install uv 或 mise use -g uv），然后执行: {}",
+                    "uv not found: install uv first (`brew install uv` or `mise use -g uv`), then run: {}",
                     lines.join(" && ")
                 ));
                 return Ok(());
             }
-            cx.note("当前未安装 uv，以下安装需在 uv 就绪后执行");
+            cx.note("uv is not installed yet; the following installs require uv first");
         }
 
         let have_pythons: BTreeSet<String> = if available {
@@ -476,7 +488,7 @@ impl Item for Uv {
         };
         for p in &state.pythons {
             if have_pythons.contains(p) {
-                cx.skipped(format!("Python {p} 已安装"));
+                cx.skipped(format!("Python {p} already installed"));
             } else {
                 cx.exec(
                     Cmd::new("uv")
@@ -497,14 +509,14 @@ impl Item for Uv {
         };
         for t in &state.tools {
             if have_tools.contains(&normalize(&t.name)) {
-                cx.skipped(format!("{} 已安装", t.name));
+                cx.skipped(format!("{} already installed", t.name));
                 continue;
             }
             if let Some(path) = &t.local {
                 let flag = if t.editable { "--editable " } else { "" };
                 let path = rehome(cx, path);
                 cx.manual(format!(
-                    "{} 是从本地路径安装的，请在源码就绪后执行: uv tool install {flag}{path}",
+                    "{} was installed from a local path; once the source is ready, run: uv tool install {flag}{path}",
                     t.name
                 ));
                 continue;
@@ -512,7 +524,10 @@ impl Item for Uv {
             let any_redacted =
                 t.spec.as_deref().is_some_and(redacted) || t.with.iter().any(|w| redacted(w));
             if any_redacted {
-                cx.manual(format!("{} 的来源地址含已脱敏的凭据，请手动安装", t.name));
+                cx.manual(format!(
+                    "{} source URL contained redacted credentials; install manually",
+                    t.name
+                ));
                 continue;
             }
             match install_cmd(t) {
@@ -520,7 +535,7 @@ impl Item for Uv {
                     cx.exec(cmd.timeout(None))?;
                 }
                 None => cx.manual(format!(
-                    "{} 无法自动安装，请手动执行 uv tool install",
+                    "{} cannot be installed automatically; run `uv tool install` manually",
                     t.name
                 )),
             }
@@ -657,13 +672,13 @@ python = "3.12"
                 ),
         );
         let env = testing::env(home.path(), runner);
-        assert_eq!(Uv.detect(&env).summary, "1 个工具");
+        assert_eq!(Uv.detect(&env).summary, "1 tool");
         let snap = tempfile::tempdir().unwrap();
         let record = testing::backup(&Uv, &env, snap.path()).unwrap();
         assert_eq!(record.files.len(), 1);
         assert_eq!(
             record.summary,
-            "2 个工具（fake-tool、fmt-tool），Python pypy@3.10、3.13t、3.13、3.11，uv.toml"
+            "2 tools (fake-tool, fmt-tool), Python pypy@3.10, 3.13t, 3.13, 3.11, uv.toml"
         );
         let state: UvState =
             serde_json::from_str(&fs::read_to_string(snap.path().join(ARTIFACT)).unwrap()).unwrap();

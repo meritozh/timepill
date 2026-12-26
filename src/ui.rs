@@ -103,7 +103,7 @@ pub fn command(line: &str) {
 /// Yes/no prompt. Errors when not interactive (callers decide the fallback).
 pub fn confirm(prompt: &str, default: bool) -> Result<bool> {
     if !is_interactive() {
-        bail!("需要交互式终端来确认：{prompt}（可使用 --yes 跳过确认）");
+        bail!("Interactive terminal required to confirm: {prompt} (pass --yes to skip prompts)");
     }
     Ok(dialoguer::Confirm::with_theme(&theme())
         .with_prompt(prompt)
@@ -113,7 +113,7 @@ pub fn confirm(prompt: &str, default: bool) -> Result<bool> {
 
 /// Multi-select; returns the selected indices. `None` when the user aborts (Esc / q).
 /// Cut list items to one terminal row: dialoguer redraws by counting items,
-/// so an item that wraps (long CJK descriptions) garbles the list.
+/// so an item that wraps garbles the list.
 fn fit_rows(items: &[String]) -> Vec<String> {
     let cols = console::Term::stderr().size().1 as usize;
     // Room for the theme's cursor / checkbox prefix.
@@ -130,7 +130,7 @@ pub fn multi_select(
     checked: &[bool],
 ) -> Result<Option<Vec<usize>>> {
     if !is_interactive() {
-        bail!("需要交互式终端");
+        bail!("Interactive terminal required");
     }
     let items = fit_rows(items);
     Ok(dialoguer::MultiSelect::with_theme(&theme())
@@ -144,7 +144,7 @@ pub fn multi_select(
 
 pub fn select(prompt: &str, items: &[String], default: usize) -> Result<usize> {
     if !is_interactive() {
-        bail!("需要交互式终端");
+        bail!("Interactive terminal required");
     }
     let items = fit_rows(items);
     Ok(dialoguer::Select::with_theme(&theme())
@@ -156,7 +156,7 @@ pub fn select(prompt: &str, items: &[String], default: usize) -> Result<usize> {
 
 pub fn input(prompt: &str, default: &str) -> Result<String> {
     if !is_interactive() {
-        bail!("需要交互式终端");
+        bail!("Interactive terminal required");
     }
     Ok(dialoguer::Input::<String>::with_theme(&theme())
         .with_prompt(prompt)

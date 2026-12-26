@@ -10,11 +10,11 @@
 //! id = "terminals.ghostty"          # <group>.<name>
 //! group = "terminals"
 //! name = "Ghostty"
-//! description = "配置文件与主题"
+//! description = "Config files and themes"
 //! default = true                    # optional, default true
 //! app = "Ghostty"                   # optional: process name, warn if running during restore
 //! restart = []                      # optional: processes to `killall` after restore
-//! notes = ["部分设置需重启应用后生效"]  # optional: shown after restore
+//! notes = ["Some settings require restarting the app"]  # optional: shown after restore
 //!
 //! [[item.files]]
 //! path = "~/.config/ghostty/config" # single file (no include)
@@ -145,9 +145,9 @@ pub fn builtin_specs() -> Result<Vec<ConfigItemSpec>> {
     let mut specs = Vec::new();
     for (name, text) in BUILTIN {
         let file: CatalogFile =
-            toml::from_str(text).with_context(|| format!("内置目录 {name} 解析失败"))?;
+            toml::from_str(text).with_context(|| format!("Failed to parse built-in catalog {name}"))?;
         for spec in file.items {
-            validate(&spec).with_context(|| format!("内置目录 {name}"))?;
+            validate(&spec).with_context(|| format!("Built-in catalog {name}"))?;
             specs.push(spec);
         }
     }
@@ -158,31 +158,48 @@ pub fn builtin_specs() -> Result<Vec<ConfigItemSpec>> {
 pub fn validate(spec: &ConfigItemSpec) -> Result<()> {
     let prefix = format!("{}.", spec.group.key());
     if !spec.id.starts_with(&prefix) || spec.id.len() <= prefix.len() {
-        bail!("项目 id `{}` 必须以 `{prefix}` 开头", spec.id);
+        bail!("Item id `{}` must start with `{prefix}`", spec.id);
     }
     if !spec.id.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
-        bail!("项目 id `{}` 只能包含字母、数字、`.`、`_`、`-`", spec.id);
+        bail!(
+            "Item id `{}` may only contain letters, digits, `.`, `_`, and `-`",
+            spec.id
+        );
     }
     if spec.files.is_empty() && spec.defaults.is_empty() {
-        bail!("项目 `{}` 既没有 files 也没有 defaults", spec.id);
+        bail!("Item `{}` has neither files nor defaults", spec.id);
     }
     for f in &spec.files {
         if !f.path.starts_with("~/") || f.path.contains("/../") || f.path.ends_with("/..") {
-            bail!("项目 `{}`: 路径 `{}` 必须以 ~/ 开头且不能包含 ..", spec.id, f.path);
+            bail!(
+                "Item `{}`: path `{}` must start with ~/ and cannot contain ..",
+                spec.id,
+                f.path
+            );
         }
         for g in f.include.iter().chain(&f.exclude) {
-            globset::Glob::new(g).with_context(|| format!("项目 `{}`: 无效的 glob `{g}`", spec.id))?;
+            globset::Glob::new(g)
+                .with_context(|| format!("Item `{}`: invalid glob `{g}`", spec.id))?;
         }
     }
     for d in &spec.defaults {
         if d.domain.trim().is_empty() || d.domain.contains('/') {
-            bail!("项目 `{}`: 无效的偏好设置域 `{}`", spec.id, d.domain);
+            bail!(
+                "Item `{}`: invalid preference domain `{}`",
+                spec.id,
+                d.domain
+            );
         }
         if d.all_keys == !d.keys.is_empty() {
-            bail!("项目 `{}` / {}: 必须二选一：列出 keys，或设置 all_keys = true", spec.id, d.domain);
+            bail!(
+                "Item `{}` / {}: must specify either `keys` or `all_keys = true` (not both)",
+                spec.id,
+                d.domain
+            );
         }
         for g in d.keys.iter().chain(&d.exclude_keys) {
-            globset::Glob::new(g).with_context(|| format!("项目 `{}`: 无效的 key glob `{g}`", spec.id))?;
+            globset::Glob::new(g)
+                .with_context(|| format!("Item `{}`: invalid key glob `{g}`", spec.id))?;
         }
     }
     Ok(())
@@ -242,9 +259,16 @@ impl Item for ConfigItem {
             parts.push(found.join(", "));
         }
         if domains > 0 {
-            parts.push(format!("{domains} 个偏好设置域"));
+            parts.push(format!(
+                "{domains} {}",
+                if domains == 1 {
+                    "preference domain"
+                } else {
+                    "preference domains"
+                }
+            ));
         }
-        Detection::found(parts.join("；"))
+        Detection::found(parts.join("; "))
     }
 
     fn backup(&self, cx: &mut BackupCx) -> Result<()> {

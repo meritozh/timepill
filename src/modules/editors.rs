@@ -70,8 +70,8 @@ pub struct Family {
 pub const VSCODE_FAMILY: &[Family] = &[
     Family {
         id: "editors.vscode-extensions",
-        name: "VS Code 扩展",
-        description: "已安装扩展清单，恢复时用 code --install-extension 补装缺少的扩展",
+        name: "VS Code Extensions",
+        description: "Installed extension list; restores missing extensions with `code --install-extension`",
         editor: "VS Code",
         ext_dir: "~/.vscode/extensions",
         bundles: &["Visual Studio Code.app"],
@@ -80,8 +80,8 @@ pub const VSCODE_FAMILY: &[Family] = &[
     },
     Family {
         id: "editors.vscode-insiders-extensions",
-        name: "VS Code Insiders 扩展",
-        description: "已安装扩展清单，恢复时用 code-insiders --install-extension 补装缺少的扩展",
+        name: "VS Code Insiders Extensions",
+        description: "Installed extension list; restores missing extensions with `code-insiders --install-extension`",
         editor: "VS Code Insiders",
         ext_dir: "~/.vscode-insiders/extensions",
         bundles: &["Visual Studio Code - Insiders.app"],
@@ -90,8 +90,8 @@ pub const VSCODE_FAMILY: &[Family] = &[
     },
     Family {
         id: "editors.cursor-extensions",
-        name: "Cursor 扩展",
-        description: "已安装扩展清单，恢复时用 cursor --install-extension 补装缺少的扩展",
+        name: "Cursor Extensions",
+        description: "Installed extension list; restores missing extensions with `cursor --install-extension`",
         editor: "Cursor",
         ext_dir: "~/.cursor/extensions",
         bundles: &["Cursor.app"],
@@ -100,8 +100,8 @@ pub const VSCODE_FAMILY: &[Family] = &[
     },
     Family {
         id: "editors.windsurf-extensions",
-        name: "Windsurf 扩展",
-        description: "已安装扩展清单，恢复时用 windsurf --install-extension 补装缺少的扩展",
+        name: "Windsurf Extensions",
+        description: "Installed extension list; restores missing extensions with `windsurf --install-extension`",
         editor: "Windsurf",
         ext_dir: "~/.windsurf/extensions",
         bundles: &["Windsurf.app"],
@@ -110,8 +110,8 @@ pub const VSCODE_FAMILY: &[Family] = &[
     },
     Family {
         id: "editors.vscodium-extensions",
-        name: "VSCodium 扩展",
-        description: "已安装扩展清单，恢复时用 codium --install-extension 补装缺少的扩展",
+        name: "VSCodium Extensions",
+        description: "Installed extension list; restores missing extensions with `codium --install-extension`",
         editor: "VSCodium",
         ext_dir: "~/.vscode-oss/extensions",
         bundles: &["VSCodium.app"],
@@ -120,8 +120,8 @@ pub const VSCODE_FAMILY: &[Family] = &[
     },
     Family {
         id: "editors.antigravity-extensions",
-        name: "Antigravity 扩展",
-        description: "Antigravity IDE 已安装扩展清单，恢复时用 antigravity --install-extension 补装",
+        name: "Antigravity Extensions",
+        description: "Installed Antigravity IDE extensions; restores missing extensions with `antigravity --install-extension`",
         editor: "Antigravity",
         ext_dir: "~/.antigravity/extensions",
         bundles: &["Antigravity.app", "Antigravity IDE.app"],
@@ -390,13 +390,17 @@ impl Item for VsCodeExtensions {
     fn detect(&self, env: &Env) -> Detection {
         match read_manifest(env, self.0) {
             Manifest::Found(list) if !list.is_empty() => {
-                Detection::found(format!("{} 个扩展", list.len()))
+                let n = list.len();
+                Detection::found(format!(
+                    "{n} {}",
+                    if n == 1 { "extension" } else { "extensions" }
+                ))
             }
             manifest => {
                 if find_cli(env, self.0).is_some() {
-                    Detection::found(format!("已安装 {}", self.0.editor))
+                    Detection::found(format!("{} installed", self.0.editor))
                 } else if matches!(manifest, Manifest::Found(_)) {
-                    Detection::missing_because("没有安装扩展")
+                    Detection::missing_because("no extensions installed")
                 } else {
                     Detection::missing()
                 }
@@ -411,7 +415,7 @@ impl Item for VsCodeExtensions {
             other => {
                 if matches!(other, Manifest::Invalid) {
                     cx.warn(format!(
-                        "无法解析 {}/extensions.json，改用命令行获取扩展列表",
+                        "Failed to parse {}/extensions.json; falling back to CLI to list extensions",
                         f.ext_dir
                     ));
                 }
@@ -425,13 +429,13 @@ impl Item for VsCodeExtensions {
                     Ok(out) if out.success() => (parse_cli_list(&out.stdout), "cli"),
                     Ok(out) => {
                         cx.warn(format!(
-                            "{} --list-extensions 失败（退出码 {}）",
+                            "`{} --list-extensions` failed (exit code {})",
                             f.cli, out.code
                         ));
                         return Ok(());
                     }
                     Err(e) => {
-                        cx.warn(format!("无法获取 {} 扩展列表: {e:#}", f.editor));
+                        cx.warn(format!("Failed to list {} extensions: {e:#}", f.editor));
                         return Ok(());
                     }
                 }
@@ -441,9 +445,10 @@ impl Item for VsCodeExtensions {
             return Ok(());
         }
         let local = extensions.iter().filter(|e| e.local).count();
-        let mut summary = format!("{} 个扩展", extensions.len());
+        let n = extensions.len();
+        let mut summary = format!("{n} {}", if n == 1 { "extension" } else { "extensions" });
         if local > 0 {
-            summary.push_str(&format!("（{local} 个来自本地 VSIX）"));
+            summary.push_str(&format!(" ({local} from local VSIX)"));
         }
         cx.write_json(
             ARTIFACT,
@@ -481,25 +486,34 @@ impl Item for VsCodeExtensions {
             }
         }
         if already > 0 {
-            cx.skipped(format!("{already} 个 {} 扩展已安装", f.editor));
+            let word = if already == 1 {
+                "extension"
+            } else {
+                "extensions"
+            };
+            cx.skipped(format!(
+                "{already} {} {word} already installed",
+                f.editor
+            ));
         }
         if !local.is_empty() {
             cx.manual(format!(
-                "以下 {} 扩展来自本地 VSIX 文件，请找到安装包后运行 `{} --install-extension <文件.vsix>`: {}",
+                "These {} extensions were installed from local VSIX files; install with `{} --install-extension <file.vsix>`: {}",
                 f.editor,
                 f.cli,
-                local.join("、")
+                local.join(", ")
             ));
         }
         if missing.is_empty() {
             return Ok(());
         }
         let Some(cli) = cli else {
+            let n = missing.len();
+            let word = if n == 1 { "extension" } else { "extensions" };
             cx.manual(format!(
-                "未找到 {} 的命令行工具 {}，{} 个扩展未安装。请先安装 {}，然后运行:\n    {}",
+                "{} CLI `{}` not found ({n} {word} not installed). Install {} first, then run:\n    {}",
                 f.editor,
                 f.cli,
-                missing.len(),
                 f.editor,
                 install_line(f.cli, &missing)
             ));
@@ -752,17 +766,18 @@ impl Item for ZedExtensions {
     }
 
     fn name(&self) -> &str {
-        "Zed 扩展"
+        "Zed Extensions"
     }
 
     fn description(&self) -> &str {
-        "已安装扩展清单；恢复时给出可粘贴到 settings.json 的 auto_install_extensions 片段"
+        "Installed extension list; prints a ready-to-paste `auto_install_extensions` snippet for settings.json on restore"
     }
 
     fn detect(&self, env: &Env) -> Detection {
         match zed_installed_dirs(env).len() {
             0 => Detection::missing(),
-            n => Detection::found(format!("{n} 个扩展")),
+            1 => Detection::found("1 extension"),
+            n => Detection::found(format!("{n} extensions")),
         }
     }
 
@@ -772,9 +787,10 @@ impl Item for ZedExtensions {
             return Ok(());
         }
         let dev = extensions.iter().filter(|e| e.dev).count();
-        let mut summary = format!("{} 个扩展", extensions.len());
+        let n = extensions.len();
+        let mut summary = format!("{n} {}", if n == 1 { "extension" } else { "extensions" });
         if dev > 0 {
-            summary.push_str(&format!("（{dev} 个开发版）"));
+            summary.push_str(&format!(" ({dev} dev)"));
         }
         cx.write_json(ARTIFACT, &ZedExtensionList { extensions })?;
         cx.summary(summary);
@@ -808,7 +824,7 @@ impl Item for ZedExtensions {
                 already += 1;
             } else if ext.dev {
                 dev.push(match &ext.dev_path {
-                    Some(p) => format!("{id}（{p}）"),
+                    Some(p) => format!("{id} ({p})"),
                     None => id.to_string(),
                 });
             } else if live_auto.contains(id) {
@@ -820,27 +836,35 @@ impl Item for ZedExtensions {
             }
         }
         if already > 0 {
-            cx.skipped(format!("{already} 个 Zed 扩展已安装"));
+            let word = if already == 1 {
+                "extension"
+            } else {
+                "extensions"
+            };
+            cx.skipped(format!("{already} Zed {word} already installed"));
         }
         if auto > 0 {
-            cx.skipped(format!("{auto} 个 Zed 扩展已在 settings.json 的 auto_install_extensions 中，启动 Zed 时会自动安装"));
+            let word = if auto == 1 { "extension is" } else { "extensions are" };
+            cx.skipped(format!(
+                "{auto} Zed {word} already listed in settings.json `auto_install_extensions` and will install on launch"
+            ));
         }
         if !from_snapshot.is_empty() {
             cx.note(format!(
-                "备份的 Zed settings.json 已包含 auto_install_extensions（{}）：恢复「Zed」设置后启动 Zed 即会自动安装",
-                from_snapshot.join("、")
+                "Backed-up Zed settings.json already includes `auto_install_extensions` ({}): restore the \"Zed\" settings item and launch Zed to install them automatically",
+                from_snapshot.join(", ")
             ));
         }
         if !dev.is_empty() {
             cx.manual(format!(
-                "Zed 开发版扩展需从本地源码重新安装（Zed 命令面板 → `zed: install dev extension`）: {}",
-                dev.join("、")
+                "Zed dev extensions must be reinstalled from local source (Command Palette → `zed: install dev extension`): {}",
+                dev.join(", ")
             ));
         }
         if !missing.is_empty() {
+            let n = missing.len();
             cx.manual(format!(
-                "Zed 扩展无法通过命令行安装（{} 个）：在 Zed 扩展页（⌘⇧X）中安装，或把下面这行合并到 ~/.config/zed/settings.json，启动 Zed 时会自动安装:\n    {}",
-                missing.len(),
+                "Zed extensions cannot be installed via CLI ({n}): install them from Zed's Extensions panel (⌘⇧X), or merge this into ~/.config/zed/settings.json to auto-install on launch:\n    {}",
                 auto_install_snippet(&missing)
             ));
         }
@@ -983,7 +1007,7 @@ mod tests {
         let snap = tempfile::tempdir().unwrap();
         let record = testing::backup(&item, &env, snap.path()).unwrap();
         assert_eq!(record.artifacts, vec![ARTIFACT]);
-        assert_eq!(record.summary, "4 个扩展（1 个来自本地 VSIX）");
+        assert_eq!(record.summary, "4 extensions (1 from local VSIX)");
         let stored: ExtensionList =
             serde_json::from_str(&fs::read_to_string(snap.path().join(ARTIFACT)).unwrap()).unwrap();
         assert_eq!(stored.source, "manifest");
@@ -1010,7 +1034,7 @@ mod tests {
         assert!(item.detect(&env).present);
         let snap = tempfile::tempdir().unwrap();
         let record = testing::backup(&item, &env, snap.path()).unwrap();
-        assert_eq!(record.summary, "1 个扩展");
+        assert_eq!(record.summary, "1 extension");
         let stored: ExtensionList =
             serde_json::from_str(&fs::read_to_string(snap.path().join(ARTIFACT)).unwrap()).unwrap();
         assert_eq!(stored.source, "cli");
@@ -1148,7 +1172,7 @@ mod tests {
             report.planned.is_empty() && report.done.is_empty() && report.manual.is_empty(),
             "{report:?}"
         );
-        assert_eq!(report.skipped, vec!["4 个 VS Code 扩展已安装"]);
+        assert_eq!(report.skipped, vec!["4 VS Code extensions already installed"]);
     }
 
     #[test]
@@ -1196,7 +1220,7 @@ mod tests {
         assert!(runner.calls().is_empty());
         assert!(report.failed.is_empty());
         assert_eq!(report.manual.len(), 2);
-        let line = report.manual.iter().find(|m| m.contains("未找到")).unwrap();
+        let line = report.manual.iter().find(|m| m.contains("not found")).unwrap();
         assert!(line.contains(
             "code --install-extension EditorConfig.EditorConfig --install-extension rust-lang.rust-analyzer\n    code --install-extension github.copilot-chat --pre-release"
         ));
@@ -1205,7 +1229,7 @@ mod tests {
     #[test]
     fn restore_without_artifact_is_noop() {
         let snap = tempfile::tempdir().unwrap();
-        let record = ItemRecord::new("editors.vscode-extensions", Group::Editors, "VS Code 扩展");
+        let record = ItemRecord::new("editors.vscode-extensions", Group::Editors, "VS Code Extensions");
         let env = testing::live_env(snap.path(), Arc::new(MockRunner::new()));
         let report = testing::restore(
             &VsCodeExtensions(vscode()),
@@ -1291,11 +1315,11 @@ mod tests {
 
         let runner = Arc::new(MockRunner::new());
         let env = testing::env(h, runner.clone());
-        assert_eq!(ZedExtensions.detect(&env).summary, "6 个扩展");
+        assert_eq!(ZedExtensions.detect(&env).summary, "6 extensions");
         let snap = tempfile::tempdir().unwrap();
         let item_dir = snap.path().join("editors/zed-extensions");
         let record = testing::backup(&ZedExtensions, &env, &item_dir).unwrap();
-        assert_eq!(record.summary, "6 个扩展（1 个开发版）");
+        assert_eq!(record.summary, "6 extensions (1 dev)");
         let stored: ZedExtensionList =
             serde_json::from_str(&fs::read_to_string(item_dir.join(ARTIFACT)).unwrap()).unwrap();
         let ids: Vec<&str> = stored.extensions.iter().map(|e| e.id.as_str()).collect();
@@ -1330,7 +1354,7 @@ mod tests {
         assert_eq!(report.notes.len(), 1);
         assert!(report.notes[0].contains("sql"));
         assert_eq!(report.manual.len(), 2, "{:?}", report.manual);
-        assert!(report.manual[0].contains("my-ext（~/src/my-ext）"));
+        assert!(report.manual[0].contains("my-ext (~/src/my-ext)"));
         assert!(
             report.manual[1]
                 .contains(r#""auto_install_extensions": { "broken": true, "catppuccin": true }"#)
@@ -1349,7 +1373,7 @@ mod tests {
         }
         let report = testing::restore(&ZedExtensions, &env2, &item_dir, &record, false).unwrap();
         assert!(report.manual.is_empty() && report.notes.is_empty());
-        assert_eq!(report.skipped, vec!["6 个 Zed 扩展已安装"]);
+        assert_eq!(report.skipped, vec!["6 Zed extensions already installed"]);
     }
 
     #[test]

@@ -59,13 +59,13 @@ pub fn run(
         .filter(|i| is_active(cfg, *i, opts.groups.as_deref()))
         .collect();
     if selected.is_empty() {
-        bail!("没有选中任何需要备份的项目，请运行 `timepill init` 重新选择");
+        bail!("No items selected for backup. Run `timepill init` to choose groups and items");
     }
 
     let machine_id = cfg.machine_id.trim();
     snapshot::cleanup_partials(&root, machine_id);
     let (name, partial) = snapshot::begin(&root, machine_id)?;
-    ui::title(&format!("⏳ 开始备份 → {}", env.display(&root.join(&name))));
+    ui::title(&format!("⏳ Backing up → {}", env.display(&root.join(&name))));
 
     let mut records = Vec::new();
     let mut current_group = None;
@@ -129,9 +129,10 @@ pub fn run(
         .filter(|i| i.status == ItemStatus::Failed)
         .count();
     if failed > 0 {
+        let word = if failed == 1 { "item" } else { "items" };
         return Err(PartialFailure {
             message: format!(
-                "{failed} 个项目备份失败（见上方列表），其余内容已保存到快照 {}",
+                "{failed} {word} failed to back up (see above); the rest was saved to {}",
                 env.display(&path)
             ),
         }
@@ -146,27 +147,34 @@ fn print_record(record: &ItemRecord) {
             let mut extra = Vec::new();
             let red = record.redaction_count();
             if red > 0 {
-                extra.push(format!("脱敏 {red} 处"));
+                extra.push(format!("{red} redacted"));
             }
             if !record.excluded.is_empty() {
-                extra.push(format!("排除 {} 个文件", record.excluded.len()));
+                let n = record.excluded.len();
+                extra.push(format!(
+                    "{n} {} excluded",
+                    if n == 1 { "file" } else { "files" }
+                ));
             }
             let dropped: usize = record.defaults.iter().map(|d| d.dropped.len()).sum();
             if dropped > 0 {
-                extra.push(format!("过滤 {dropped} 个隐私键"));
+                extra.push(format!(
+                    "{dropped} private {} filtered",
+                    if dropped == 1 { "key" } else { "keys" }
+                ));
             }
             let extra = if extra.is_empty() {
                 String::new()
             } else {
-                format!("  [{}]", extra.join("，"))
+                format!("  [{}]", extra.join(", "))
             };
             ui::ok(&format!("{} — {}{extra}", record.name, record.describe()));
         }
-        ItemStatus::Empty => ui::dim(&format!("· {} — 未检测到，跳过", record.name)),
+        ItemStatus::Empty => ui::dim(&format!("· {} — not detected, skipped", record.name)),
         ItemStatus::Failed => ui::error(&format!(
-            "{} — 失败: {}",
+            "{} — failed: {}",
             record.name,
-            record.error.as_deref().unwrap_or("未知错误")
+            record.error.as_deref().unwrap_or("unknown error")
         )),
     }
     for w in &record.warnings {
@@ -199,36 +207,42 @@ fn print_summary(env: &Env, manifest: &Manifest, path: &Path) {
         .map(|d| d.dropped.len())
         .sum();
     let (size, files) = fsutil::dir_size(path);
-    ui::title("备份完成");
+    let file_word = if files == 1 { "file" } else { "files" };
+    ui::title("Backup complete");
     ui::ok(&format!(
-        "快照: {}（{}，{files} 个文件）",
+        "Snapshot: {} ({}, {files} {file_word})",
         env.display(path),
         fsutil::human_size(size)
     ));
     ui::info(&format!(
-        "成功 {ok} 项，未检测到 {empty} 项，失败 {failed} 项"
+        "{ok} backed up, {empty} not detected, {failed} failed"
     ));
     if manifest.partial {
         let groups: Vec<&str> = manifest.groups.iter().map(|g| g.title()).collect();
         ui::info(&format!(
-            "部分备份（只包含 {}）：默认恢复仍会选择最近的完整快照",
-            groups.join("、")
+            "Partial backup (only {}): default restore will still pick the latest full snapshot",
+            groups.join(", ")
         ));
     }
     if redactions + excluded + dropped > 0 {
         let redacted = if redactions > 0 {
-            format!("，脱敏 {redactions} 处疑似密钥")
+            format!(
+                ", redacted {redactions} potential {}",
+                if redactions == 1 { "secret" } else { "secrets" }
+            )
         } else {
             String::new()
         };
         ui::info(&format!(
-            "隐私保护: 排除 {excluded} 个隐私/凭据文件{redacted}，过滤 {dropped} 个隐私偏好键（`timepill show` 查看详情）"
+            "Privacy: excluded {excluded} private/credential {}{redacted}, filtered {dropped} private preference {} (`timepill show` for details)",
+            if excluded == 1 { "file" } else { "files" },
+            if dropped == 1 { "key" } else { "keys" },
         ));
     }
     if !env.privacy.redacts() {
-        ui::dim("配置文件中的密钥按原样保存（privacy.redact_secrets = false），请只把备份放在私有仓库中");
+        ui::dim("Secrets in config files are stored verbatim (privacy.redact_secrets = false) — keep backups in a private repository");
     }
-    ui::dim("恢复: timepill restore    预演: timepill restore --dry-run");
+    ui::dim("Restore: timepill restore    Dry run: timepill restore --dry-run");
 }
 
 /// Hardware model identifier, e.g. `Mac15,9` (empty when unavailable).
@@ -262,34 +276,36 @@ fn host_info(env: &Env, cfg: &Config) -> HostInfo {
 
 /// First line of the README timepill writes; a README.md without it belongs
 /// to the user and is never overwritten.
-const README_MARKER: &str = "# timepill 备份目录";
+const README_MARKER: &str = "# timepill backup directory";
+/// Legacy marker from earlier versions so existing generated READMEs are refreshed.
+const LEGACY_README_MARKER: &str = "# timepill 备份目录";
 
 const README: &str = "\
-# timepill 备份目录
+# timepill backup directory
 
-这里保存着由 timepill 生成的 Mac 环境快照（每个子目录是一次备份，包含 manifest.json）。
+This directory stores Mac environment snapshots created by timepill (each subdirectory is one snapshot containing `manifest.json`).
 
-## 在新 Mac 上一键恢复
+## Restore on a new Mac
 
-    # 1. 取得这个目录：克隆私有仓库（需要先登录 GitHub，例如 gh auth login），或拷贝过来
-    git clone <私有仓库地址> ~/timepill-backups && chmod 700 ~/timepill-backups && cd ~/timepill-backups
-    # 2. 运行随备份附带的 timepill（如被系统拦截，先执行下一行）
+    # 1. Get this directory: clone your private repo (authenticate first, e.g. `gh auth login`), or copy it over
+    git clone <private-repo-url> ~/timepill-backups && chmod 700 ~/timepill-backups && cd ~/timepill-backups
+    # 2. Run the bundled timepill binary (if macOS blocks it, clear the quarantine attribute first)
     xattr -dr com.apple.quarantine ./bin/timepill
-    ./bin/timepill restore --from .              # 交互式选择要恢复的内容
-    ./bin/timepill restore --from . --dry-run    # 只预览，不做任何修改
-    ./bin/timepill restore --from . --yes        # 全部恢复，不再询问
+    ./bin/timepill restore --from .              # interactively choose what to restore
+    ./bin/timepill restore --from . --dry-run    # preview changes without modifying anything
+    ./bin/timepill restore --from . --yes        # restore everything without prompting
 
-已安装 timepill 时也可以直接: timepill restore --repo <私有仓库地址>
+If timepill is already installed, you can also run: `timepill restore --repo <private-repo-url>`
 
-恢复前被覆盖的文件和系统设置会保存在 ~/.local/state/timepill/rollback/，
-可用 `timepill undo` 撤销。
+Files and system settings overwritten during restore are saved in `~/.local/state/timepill/rollback/`
+and can be reverted with `timepill undo`.
 
-## 隐私与密钥
+## Privacy & Secrets
 
-快照不包含 Shell/编辑器历史、会话与聊天记录、浏览器/邮件/信息数据、缓存和数据库，
-也不包含 gh、AWS、Docker 等工具的登录凭据文件。
-配置文件中的 API Key / 令牌按原样保存，「SSH 密钥与配置」会保存 ~/.ssh 中的私钥，
-所以这个目录（以及它同步到的仓库）必须保持私有。
+Snapshots exclude shell/editor histories, sessions and chat logs, browser/mail/messages data,
+caches, databases, and login credential files for tools like `gh`, AWS, and Docker.
+API keys/tokens in config files are stored verbatim and the SSH item includes private keys
+under `~/.ssh`, so this directory (and any Git repository it syncs with) must remain private.
 ";
 
 /// Copy the running binary and a README into the backup root so that a new
@@ -322,7 +338,10 @@ fn write_readme(root: &Path) {
         let path = root.join(name);
         match fs::read(&path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Ok(bytes) if bytes.starts_with(README_MARKER.as_bytes()) => {
+            Ok(bytes)
+                if bytes.starts_with(README_MARKER.as_bytes())
+                    || bytes.starts_with(LEGACY_README_MARKER.as_bytes()) =>
+            {
                 if bytes == README.as_bytes() {
                     return;
                 }
@@ -408,18 +427,36 @@ pub fn prune(root: &Path, keep: usize, scope: &PruneScope, quiet_if_none: bool) 
     let snaps = snapshot::list(root);
     let plan = prune_plan(&snaps, keep, scope);
     if plan.delete.is_empty() && !quiet_if_none {
-        ui::ok(&format!("共 {} 个快照，无需清理", snaps.len()));
+        let word = if snaps.len() == 1 {
+            "snapshot"
+        } else {
+            "snapshots"
+        };
+        ui::ok(&format!("{} {word} total; nothing to prune", snaps.len()));
     }
     for &i in &plan.delete {
         fs::remove_dir_all(&snaps[i].path)?;
-        ui::dim(&format!("已删除旧快照 {}", snaps[i].name));
+        ui::dim(&format!("Removed old snapshot {}", snaps[i].name));
     }
     if plan.foreign > 0 && !quiet_if_none {
-        ui::dim(&format!("其他 Mac 的 {} 个快照不受影响", plan.foreign));
+        let word = if plan.foreign == 1 {
+            "snapshot"
+        } else {
+            "snapshots"
+        };
+        ui::dim(&format!(
+            "{} {word} from other Macs untouched",
+            plan.foreign
+        ));
     }
     if plan.legacy > 0 && !plan.delete.is_empty() {
+        let word = if plan.legacy == 1 {
+            "snapshot"
+        } else {
+            "snapshots"
+        };
         ui::dim(&format!(
-            "另有 {} 个由旧版本 timepill 创建（未记录来源 Mac）的快照没有自动清理，可用 `timepill prune` 手动清理",
+            "{} older {word} without a recorded machine ID were skipped; run `timepill prune` to clean them up manually",
             plan.legacy
         ));
     }

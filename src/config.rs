@@ -83,20 +83,20 @@ impl Default for Config {
 }
 
 const HEADER: &str = "\
-# timepill 配置文件
-# 重新运行 `timepill init` 可以重新选择分组与项目。
+# timepill configuration
+# Run `timepill init` again to re-select groups and items.
 #
-# backup_dir      快照保存位置（设置了 repo 时是该仓库的本地克隆）
-# repo            私有 Git 仓库地址：backup 后自动 commit + push，restore 前自动 pull
-# groups          需要备份的分组: homebrew apps devtools shell cli terminals editors macos
-# disabled_items  在已选分组中排除的项目 id（见 `timepill status`）
-# enabled_items   默认关闭但手动启用的项目 id
-# keep            每次备份后只保留本机最近 N 个完整快照（0 = 全部保留；不会删除其他 Mac 的快照）
-# machine_id      本机的随机标识，用于区分共用同一备份目录的多台 Mac（复制此文件到另一台 Mac 时请删除这一行）
-# machine_label   快照列表中显示的本机名称（默认是机型，可改成「公司 MacBook」等）
-# [privacy] exclude = [\".config/work/**\"]   额外的隐私排除规则（相对 HOME 的 glob）
-# [privacy] redact_secrets = true   把配置文件中的密钥替换为占位符（默认 false：原样备份到私有仓库）
-# [[custom]]      自定义配置项，格式与内置目录相同，例如:
+# backup_dir      Snapshot destination (local clone path when repo is set)
+# repo            Private Git repository URL: auto commit + push after backup, auto pull before restore
+# groups          Groups to back up: homebrew apps devtools shell cli terminals editors macos
+# disabled_items  Item IDs excluded from selected groups (see `timepill status`)
+# enabled_items   Opt-in item IDs explicitly enabled
+# keep            Keep only the latest N full snapshots for this Mac after each backup (0 = keep all; other Macs' snapshots are untouched)
+# machine_id      Random ID for this Mac to distinguish multiple Macs sharing one backup dir (delete this line if copying config to another Mac)
+# machine_label   Display name for this Mac in snapshot listings (defaults to hardware model, e.g. \"Work MacBook\")
+# [privacy] exclude = [\".config/work/**\"]   Extra privacy exclude globs relative to HOME
+# [privacy] redact_secrets = true   Replace secrets in config files with placeholders (default: false, stored verbatim in private repo)
+# [[custom]]      Custom backup items using the same schema as the built-in catalog, e.g.:
 #   [[custom]]
 #   id = \"cli.mytool\"
 #   group = \"cli\"
@@ -116,12 +116,12 @@ impl Config {
         match fs::read_to_string(path) {
             Ok(text) => Ok(Some(toml::from_str(&text).with_context(|| {
                 format!(
-                    "配置文件 {} 格式错误（修正后重试，或删除该文件后运行 `timepill init` 重新生成）",
+                    "Invalid config file {} (fix it and retry, or delete it and run `timepill init` to regenerate)",
                     path.display()
                 )
             })?)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e).with_context(|| format!("无法读取 {}", path.display())),
+            Err(e) => Err(e).with_context(|| format!("Failed to read {}", path.display())),
         }
     }
 
@@ -167,13 +167,13 @@ impl Config {
     /// re-parsed before it is written.
     pub fn persist_identity(&self, path: &Path) -> Result<()> {
         let text =
-            fs::read_to_string(path).with_context(|| format!("无法读取 {}", path.display()))?;
+            fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
         let table: toml::Table = toml::from_str(&text)
-            .with_context(|| format!("配置文件 {} 格式错误", path.display()))?;
+            .with_context(|| format!("Invalid config file {}", path.display()))?;
         if let Some(v) = table.get("machine_id")
             && v.as_str() != Some(self.machine_id.as_str())
         {
-            bail!("配置文件中的 machine_id 为空或无效：删除这一行后重新运行即可自动生成");
+            bail!("machine_id in config file is empty or invalid: remove that line and re-run to auto-generate one");
         }
         let mut lines = String::new();
         if !table.contains_key("machine_id") && !self.machine_id.is_empty() {
@@ -205,9 +205,10 @@ impl Config {
             ""
         };
         let new_text = format!("{}{sep}{lines}{}", &text[..at], &text[at..]);
-        let check: Config = toml::from_str(&new_text).context("无法在配置文件中写入 machine_id")?;
+        let check: Config =
+            toml::from_str(&new_text).context("Failed to write machine_id to config file")?;
         if check.machine_id != self.machine_id {
-            bail!("无法在配置文件中写入 machine_id");
+            bail!("Failed to write machine_id to config file");
         }
         fsutil::write_file(&write_target(path), new_text.as_bytes(), Some(0o600))
     }
@@ -277,13 +278,13 @@ pub fn new_machine_id() -> String {
 pub fn normalize_backup_dir(input: &str, base: &Path, home: &Path) -> Result<String> {
     let input = input.trim();
     if input.is_empty() {
-        bail!("备份目录不能为空");
+        bail!("Backup directory cannot be empty");
     }
     if input == "~" || input.starts_with("~/") {
         return Ok(input.to_string());
     }
     if input.starts_with('~') {
-        bail!("不支持路径 `{input}`：请使用 ~/ 开头的路径或绝对路径");
+        bail!("Unsupported path `{input}`: use a ~/ path or an absolute path");
     }
     let p = Path::new(input);
     if p.is_absolute() {
