@@ -513,8 +513,8 @@ pub fn abbreviate(names: &[&str], max: usize) -> String {
 /// Command that retries `ids` from exactly this snapshot (by absolute path,
 /// so neither the config, the current directory nor a newer snapshot of
 /// another Mac changes what gets restored), with the same `--home` and
-/// `--dry-run`, run the way timepill was started (`./bin/timepill` on a new
-/// Mac without timepill on the PATH).
+/// `--dry-run`, run the way timepill was started (preserving an explicit
+/// binary path when not invoked via `PATH`).
 pub fn retry_command(snapshot: &Path, ids: &[&str], dry_run: bool, home: Option<&Path>) -> String {
     let program = std::env::args()
         .next()

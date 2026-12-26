@@ -111,7 +111,7 @@ pub fn run(
     };
     manifest.save(&partial)?;
     let path = snapshot::commit(&root, &name, &partial)?;
-    install_portable_copy(&root);
+    write_readme(&root);
     print_summary(env, &manifest, &path);
 
     if cfg.keep > 0 && opts.output.is_none() {
@@ -287,15 +287,13 @@ This directory stores Mac environment snapshots created by timepill (each subdir
 
 ## Restore on a new Mac
 
-    # 1. Get this directory: clone your private repo (authenticate first, e.g. `gh auth login`), or copy it over
-    git clone <private-repo-url> ~/timepill-backups && chmod 700 ~/timepill-backups && cd ~/timepill-backups
-    # 2. Run the bundled timepill binary (if macOS blocks it, clear the quarantine attribute first)
-    xattr -dr com.apple.quarantine ./bin/timepill
-    ./bin/timepill restore --from .              # interactively choose what to restore
-    ./bin/timepill restore --from . --dry-run    # preview changes without modifying anything
-    ./bin/timepill restore --from . --yes        # restore everything without prompting
+    # Install timepill, then clone and restore directly from your private repo:
+    timepill restore --repo <private-repo-url>
 
-If timepill is already installed, you can also run: `timepill restore --repo <private-repo-url>`
+    # Or restore from a local copy of this directory:
+    timepill restore --from .              # interactively choose what to restore
+    timepill restore --from . --dry-run    # preview changes without modifying anything
+    timepill restore --from . --yes        # restore everything without prompting
 
 Files and system settings overwritten during restore are saved in `~/.local/state/timepill/rollback/`
 and can be reverted with `timepill undo`.
@@ -307,28 +305,6 @@ caches, databases, and login credential files for tools like `gh`, AWS, and Dock
 API keys/tokens in config files are stored verbatim and the SSH item includes private keys
 under `~/.ssh`, so this directory (and any Git repository it syncs with) must remain private.
 ";
-
-/// Copy the running binary and a README into the backup root so that a new
-/// Mac can restore without installing anything first.
-fn install_portable_copy(root: &Path) {
-    write_readme(root);
-    if cfg!(test) {
-        return;
-    }
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let dest = root.join("bin/timepill");
-    if exe == dest {
-        return;
-    }
-    if let Ok(bytes) = fs::read(&exe) {
-        let unchanged = fs::read(&dest).map(|d| d == bytes).unwrap_or(false);
-        if !unchanged {
-            let _ = fsutil::write_file(&dest, &bytes, Some(0o755));
-        }
-    }
-}
 
 /// Write the README as `README.md`, or as `README-timepill.md` when the
 /// folder already has a README.md of its own. Only files that are missing or

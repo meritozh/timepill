@@ -7,9 +7,9 @@
 //!
 //! Every snapshot is its own directory (named with a machine id suffix), so
 //! concurrent pushes from several Macs only ever touch shared root files
-//! (`bin/timepill`, README): rebases resolve those in favour of the local
-//! version, and a rebase that still fails is aborted at once so the clone is
-//! never left in the middle of one.
+//! (`README.md`): rebases resolve those in favour of the local version, and a
+//! rebase that still fails is aborted at once so the clone is never left in
+//! the middle of one.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ use crate::ui;
 const EXCLUDE: &str = "# timepill\n.partial-*/\n*.timepill-tmp-*\n.DS_Store\n";
 
 /// Root files timepill writes next to the snapshots.
-const ROOT_FILES: &[&str] = &["bin", "README.md", "README-timepill.md"];
+const ROOT_FILES: &[&str] = &["README.md", "README-timepill.md"];
 
 pub struct Vault<'a> {
     env: &'a Env,

@@ -21,8 +21,6 @@ timepill restore --repo git@github.com:you/mac-backup.git   # New Mac: clone pri
 cargo install --path .
 ```
 
-On every backup, timepill copies its own binary to `bin/timepill` inside the backup directory and writes a short guide (`README.md`, or `README-timepill.md` if you already have your own `README.md`), so you can restore on a brand-new Mac without installing Rust first.
-
 ## Getting Started
 
 Run `timepill` (or `timepill init`) to launch the setup wizard:
@@ -40,7 +38,7 @@ or `timepill init --groups shell,cli,terminals --yes` (local only).
 Like apple-ship's vault, the backup directory is a local clone of a private Git repository:
 
 - Create a **private** repository on GitHub (or another Git host) and enter its URL during `timepill init`;
-- `timepill backup`: runs `git pull` first to fetch snapshots from other Macs, then commits and pushes the new snapshot. Each snapshot directory includes a machine ID suffix, and concurrent pushes from multiple Macs rebase automatically (resolving shared files like `bin/timepill` and `README.md` in favor of the local copy). If a rebase fails, it is immediately aborted so the repo is never left mid-rebase; the snapshot stays committed locally for the next `timepill sync`;
+- `timepill backup`: runs `git pull` first to fetch snapshots from other Macs, then commits and pushes the new snapshot. Each snapshot directory includes a machine ID suffix, and concurrent pushes from multiple Macs rebase automatically (resolving shared files like `README.md` in favor of the local copy). If a rebase fails, it is immediately aborted so the repo is never left mid-rebase; the snapshot stays committed locally for the next `timepill sync`;
 - All snapshot files are force-staged so global or nested `.gitignore` rules (e.g. `*.pem`) never silently drop backed-up files;
 - `timepill restore`: pulls the latest snapshots first (skipped on `--dry-run`; if the remote is unreachable, warns and uses existing local snapshots). On a new Mac, run `timepill restore --repo <url>` to clone and restore (requires repo access, e.g. `gh auth login` with an HTTPS URL). Passing `--from <dir>` alone (such as a USB drive or a single snapshot directory) does not trigger Git sync;
 - `timepill sync`: manually sync with the remote repository (e.g. after being offline);
