@@ -652,13 +652,13 @@ files = [
 ]
 
 [[item]]
-id = "cli.apple-ship"
+id = "cli.shipit"
 group = "cli"
-name = "apple-ship"
-description = "apple-ship account config.toml (excludes deploy-keys private keys)"
+name = "shipit"
+description = "shipit account config.toml (excludes deploy-keys private keys)"
 default = false
 files = [
-    { path = "~/.config/apple-ship/config.toml" },
+    { path = "~/.config/shipit/config.toml" },
 ]
 
 [[item]]

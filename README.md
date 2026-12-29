@@ -6,7 +6,7 @@
   Pack your Mac setup into a time capsule: back up your apps, system settings, toolchains, and terminal configs, then restore them on a new Mac in one command.
 </p>
 
-Backups sync to your own **private Git repository** (like apple-ship's vault): secrets inside config files and SSH keys are preserved verbatim so everything works immediately on a new Mac, while **histories, sessions, chats, browser data, and other private data are never backed up**.
+Backups sync to your own **private Git repository** (like shipit's vault): secrets inside config files and SSH keys are preserved verbatim so everything works immediately on a new Mac, while **histories, sessions, chats, browser data, and other private data are never backed up**.
 
 ```
 timepill            # First run: setup wizard (select groups to back up)
@@ -35,7 +35,7 @@ or `timepill init --groups shell,cli,terminals --yes` (local only).
 
 ## Private Repository Sync
 
-Like apple-ship's vault, the backup directory is a local clone of a private Git repository:
+Like shipit's vault, the backup directory is a local clone of a private Git repository:
 
 - Create a **private** repository on GitHub (or another Git host) and enter its URL during `timepill init`;
 - `timepill backup`: runs `git pull` first to fetch snapshots from other Macs, then commits and pushes the new snapshot. Each snapshot directory includes a machine ID suffix, and concurrent pushes from multiple Macs rebase automatically (resolving shared files like `README.md` in favor of the local copy). If a rebase fails, it is immediately aborted so the repo is never left mid-rebase; the snapshot stays committed locally for the next `timepill sync`;

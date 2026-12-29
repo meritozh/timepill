@@ -24,7 +24,7 @@ pub struct Config {
     /// the local clone of that repository.
     pub backup_dir: String,
     /// Private Git repository the backup directory syncs with (like
-    /// apple-ship's vault): `backup` commits and pushes, `restore` pulls.
+    /// shipit's vault): `backup` commits and pushes, `restore` pulls.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
     /// Groups selected in the wizard.

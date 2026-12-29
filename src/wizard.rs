@@ -47,7 +47,7 @@ pub fn run(env: &Env, items: &[Box<dyn Item>], existing: Option<&Config>) -> Res
     println!("   or login credentials (gh/AWS/Docker, etc.). Secrets in configs & SSH keys are stored verbatim — use a private repository.");
     println!();
 
-    // 1. Backup location: a private Git repository (like apple-ship's
+    // 1. Backup location: a private Git repository (like shipit's
     //    vault) or a plain directory.
     #[derive(Clone)]
     enum Choice {

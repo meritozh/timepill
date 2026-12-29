@@ -1,4 +1,4 @@
-//! Private Git repository sync, like apple-ship's vault: the backup directory
+//! Private Git repository sync, like shipit's vault: the backup directory
 //! is a clone of a private repository. `backup` commits and pushes each new
 //! snapshot, `restore` pulls first (or clones on a new Mac).
 //!
